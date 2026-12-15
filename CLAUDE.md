@@ -1,0 +1,88 @@
+# CLAUDE.md
+
+このリポジトリで作業するときの前提とルールです。返答やコメント、ドキュメントは日本語で書いてください。
+
+## 目的
+
+Qiita「botter/AI投資 Advent Calendar 2026」（12/25 公開）の記事「スマコンエンジニアが初めてbotを作ったら『約定』の意味が違った ── CEXとDEXで同じ1,000ドル分のETHを買ってみた」の計測用コードです。
+
+- 比べるもの: Binance の ETH/USDC 板（CEX）と、Base 本番の Uniswap v3 WETH/USDC プール（DEX）
+- 記事で見せたいのは「どちらが得か」ではなく、価格の聞き方・コストの内訳・「約定した」の意味という仕組みの違いです。利益や戦略の話にはしません。
+- 記事に載せる数字はこのリポジトリで計測したものだけにします。
+
+## 絶対に守ること
+
+- 実資金は使わない。本番での発注、本番へのトランザクション送信、署名をするコードは書かない。
+- 秘密鍵、ニーモニック、APIキーをコードやコミットに入れない。`.env` はコミットしない（`.gitignore` 済み）。
+- 発注体験は Binance Spot Testnet（資金はすべて仮想）と、anvil で Base 本番をフォークした手元環境だけで行う。テストネット用のキーも `.env` で渡し、`.env.example` には空欄で書く。
+- 本番から読むのは公開APIと `eth_call` だけにする。
+- Quoter は「実行してから revert する」作りで、公式ドキュメントでもオンチェーンから呼ぶべきでないとされている。bot 側から `eth_call`（viem の `simulateContract`）で読むだけにする。
+
+## 技術スタック
+
+- Node.js 22 以上、pnpm 10、TypeScript（strict、ESM、`module: NodeNext`）
+- viem（チェーンとのやりとり）、tsx（スクリプト実行）、Biome（lint と format）、Vitest（テスト）
+- `.env` は `process.loadEnvFile` で読み込む（dotenv は入れない）。設定は `src/lib/config.ts` に集める。
+
+## コマンド
+
+```bash
+pnpm install
+pnpm binance     # Binance の板から NOTIONAL_USDC 分の成行買いをシミュレーション
+pnpm uniswap     # Base の QuoterV2 で USDC→WETH を手数料ティアごとに見積もり
+pnpm typecheck   # 型チェック
+pnpm lint        # Biome のチェック
+pnpm format      # Biome で自動修正
+pnpm test        # Vitest
+```
+
+変更したら、コミット前に `pnpm format && pnpm lint && pnpm typecheck && pnpm test` を通してください。
+
+## ディレクトリ構成
+
+```
+src/
+  binance-depth.ts    Binance の板を1回取って成行買いをシミュレーション
+  uniswap-quote.ts    Uniswap v3 の見積もりとガス代を1回取る
+  lib/
+    config.ts         環境変数の読み込みと既定値
+    orderbook.ts      板を上から食べる計算とテイカー手数料（純粋関数）
+    uniswap-math.ts   sqrtPriceX96 から価格への換算など（純粋関数）
+    base.ts           Base 本番のアドレスと ABI
+test/                 純粋関数と ABI のテスト
+```
+
+- 計算は `src/lib/` の純粋関数に分けて、ネットワークなしでテストできるようにする。
+- スクリプト（`src/*.ts`）はデータの取得と表示だけを受け持つ。
+
+## アドレスと外部API
+
+- アドレスは `src/lib/base.ts` にまとめ、確認元のURLと確認日をコメントに残す。新しく足すときも公式ドキュメントで確認してから書く（記憶や検索結果の要約から書かない）。
+  - Uniswap v3: https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments
+  - USDC: https://developers.circle.com/stablecoins/usdc-contract-addresses
+- Binance の市場データは `https://data-api.binance.vision`（APIキー不要の市場データ専用URL）を使う。
+- ライブラリやAPIの使い方は、書く前に公式ドキュメントで現行の書き方を確認する。
+
+## 計測データの扱い
+
+- 記録ループの出力は `data/` に置き、コミットしない（`.gitignore` 済み）。記事に使う集計結果だけを別途残す。
+- 1行ごとに取得時刻（UTC、ISO 8601）、ブロック番号、サイズ（100 / 1,000 / 10,000 USDC）、応答時間を必ず入れる。あとから時間帯やサイズで比べられるようにするため。
+- 数値は計測した時点の値です。記事では期間と条件を明記し、手数料率やガス代は変わることを断る。
+
+## 計算上の注意
+
+- Uniswap 側のガス代は L2 の実行ガス（`gasEstimate × gasPrice`）だけで、Base の L1 データ手数料は含まない。含める場合は別途計算し、記事でもどちらかを明記する。
+- Binance のテイカー手数料は `BINANCE_TAKER_FEE_BPS` で渡す。率はアカウントや時期で変わるので、記事を書く日に公式ページで確認する。
+- 板の計算と表示は Number で行う（記事用の表示値なので十分）。オンチェーンの量（wei、USDC の最小単位）は bigint のまま扱い、表示の直前に変換する。
+- Binance Spot Testnet の板は本番と別物なので、コストの比較には使わない。発注体験（応答時間と返ってくる状態）にだけ使う。
+
+## 今後の予定
+
+1. 1分おきの記録ループ（3サイズ、CSV か SQLite）
+2. Binance Spot Testnet での成行注文と応答時間の計測
+3. anvil で Base をフォークし、SwapRouter02 での swap と、`amountOutMinimum` を厳しくした意図的な revert
+
+## Git の運用
+
+- main へ直接 push しない。ブランチを切ってプルリクエストを出し、マージは Haruki が行う。
+- コミットメッセージは日本語でよい。
