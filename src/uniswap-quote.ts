@@ -22,21 +22,12 @@ import {
   WETH_DECIMALS,
 } from "./lib/base.js";
 import { config } from "./lib/config.js";
-import { diffBps, priceToken1PerToken0 } from "./lib/uniswap-math.js";
+import { diffBps, spotUsdcPerEth } from "./lib/uniswap-math.js";
 
 const client = createPublicClient({
   chain: base,
   transport: http(config.baseRpcUrl),
 });
-
-/** プールの現在価格（USDC/ETH）。プールの token0/token1 の並びはアドレス順で決まる */
-function spotUsdcPerEth(sqrtPriceX96: bigint): number {
-  const wethIsToken0 =
-    BigInt(BASE_ADDRESSES.weth) < BigInt(BASE_ADDRESSES.usdc);
-  return wethIsToken0
-    ? priceToken1PerToken0(sqrtPriceX96, WETH_DECIMALS, USDC_DECIMALS)
-    : 1 / priceToken1PerToken0(sqrtPriceX96, USDC_DECIMALS, WETH_DECIMALS);
-}
 
 async function quoteTier(fee: number, amountIn: bigint) {
   const pool = await client.readContract({

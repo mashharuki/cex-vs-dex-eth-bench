@@ -51,6 +51,42 @@ Base 本番の QuoterV2 `quoteExactInputSingle` を `eth_call` で呼び、USDC 
 
 QuoterV2 は view 関数ではなく、スワップを実行してから revert して結果を返す作りです（Uniswap 公式ドキュメント: "rely on state-changing calls designed to be reverted to return the desired data."）。そのため viem の `readContract` ではなく `simulateContract` で戻り値を受け取っています。
 
+### 定期計測（GitHub Actions）
+
+`.github/workflows/record.yml` が10分おきに `pnpm record` と `pnpm summarize` を実行し、結果を `measurements` ブランチに保存します。手元の PC を起動しておく必要はありません。
+
+- 1回の計測で、Binance は 100 / 1,000 / 10,000 USDC の3サイズ、Uniswap は4つの手数料ティア × 3サイズを記録します。
+- CSV は UTC の日付ごとのファイル（`2026-12-18.csv` など）です。集計は `SUMMARY.md` に出ます。
+- Uniswap の読み取りは、その回に取得した Base のブロック番号に固定しています。
+- 取得に失敗した回も `status=error` の行として残します。
+- GitHub のスケジュール実行は混雑時に遅れたり飛ばされたりします。間隔は目安です。
+- 手動で回すときは Actions の「計測（CEX vs DEX）」から Run workflow を押します。
+
+#### 自分の RPC を使う場合（任意）
+
+Settings → Secrets and variables → Actions → New repository secret で、名前 `BASE_RPC_URL`、値に RPC の URL を登録します。未登録なら公開エンドポイントを使います。URL にキーが含まれることが多いので、コードや `.env.example` には書かないでください。
+
+#### 手元で回す場合
+
+```bash
+pnpm record      # 1回計測して data/ に追記
+pnpm summarize   # data/SUMMARY.md を作る
+```
+
+#### CSV の主な列
+
+| 列                                 | 意味                                                             |
+| ---------------------------------- | ---------------------------------------------------------------- |
+| `run_id`                           | その回の開始時刻（同じ回の行をまとめる）                         |
+| `venue`                            | `binance` か `uniswap_v3_base`                                   |
+| `size_usdc` / `fee_tier`           | サイズと Uniswap の手数料ティア                                  |
+| `status` / `error`                 | `ok`、`partial`（板が足りない）、`error` と理由                  |
+| `base_block` / `binance_update_id` | Base のブロック番号と Binance 板の ID                            |
+| `eth_out` / `effective_price`      | 受け取れる ETH と実効価格（手数料込み、ガス代抜き）              |
+| `vs_ref_bps`                       | 自分の基準価格（Binance は仲値、Uniswap はプール価格）比のコスト |
+| `all_in_vs_binance_mid_bps`        | 同じ回の Binance 仲値比のコスト。Uniswap は L2 ガス代込み        |
+| `latency_ms`                       | API または Quoter の応答時間                                     |
+
 ## 使っているアドレス（Base 本番、chain ID 8453）
 
 | 名前               | アドレス                                     |
@@ -76,7 +112,7 @@ pnpm test        # Vitest（板の計算、価格の換算、ABIのセレクタ�
 
 - Uniswap 側のガス代は L2 の実行ガスだけで、Base の L1 データ手数料は含みません。
 - `https://mainnet.base.org` は公開エンドポイントで混みやすいので、1分おきに回すときは自分の RPC を `BASE_RPC_URL` に設定してください。
-- 次の予定: 1分おきの記録ループ（100 / 1,000 / 10,000 USDC を CSV へ）、Binance Spot Testnet での発注体験、anvil で Base をフォークした swap と意図的な revert。
+- 次の予定: Binance Spot Testnet での発注体験、anvil で Base をフォークした swap と意図的な revert。
 
 ## 参考
 

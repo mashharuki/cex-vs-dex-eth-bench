@@ -15,6 +15,19 @@ function readNumber(name: string, fallback: number): number {
   return value;
 }
 
+function readNumberList(name: string, fallback: number[]): number[] {
+  const raw = process.env[name];
+  if (raw === undefined || raw.trim() === "") return fallback;
+  const values = raw.split(",").map((v) => Number(v.trim()));
+  if (
+    values.length === 0 ||
+    values.some((v) => !Number.isFinite(v) || v <= 0)
+  ) {
+    throw new Error(`${name} は正の数のカンマ区切りで指定してください: ${raw}`);
+  }
+  return values;
+}
+
 export const config = {
   baseRpcUrl: process.env.BASE_RPC_URL || "https://mainnet.base.org",
   binanceBaseUrl:
@@ -23,4 +36,8 @@ export const config = {
   binanceDepthLimit: readNumber("BINANCE_DEPTH_LIMIT", 100),
   binanceTakerFeeBps: readNumber("BINANCE_TAKER_FEE_BPS", 10),
   notionalUsdc: readNumber("NOTIONAL_USDC", 1000),
+  /** 記録（pnpm record）で見積もるサイズ（USDC） */
+  recordSizesUsdc: readNumberList("RECORD_SIZES_USDC", [100, 1000, 10000]),
+  /** 記録した CSV の置き場所 */
+  dataDir: process.env.DATA_DIR || "data",
 } as const;

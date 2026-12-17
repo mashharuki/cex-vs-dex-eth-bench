@@ -10,6 +10,8 @@
   "scripts": {
     "binance": "tsx src/binance-depth.ts",
     "uniswap": "tsx src/uniswap-quote.ts",
+    "record": "tsx src/record.ts",
+    "summarize": "tsx src/summarize.ts",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "format": "biome check --write .",

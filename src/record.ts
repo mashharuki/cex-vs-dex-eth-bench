@@ -1,0 +1,262 @@
+/**
+ * 1回分の計測をして、data/<UTCの日付>.csv に追記する。GitHub Actions から定期実行する想定。
+ * - Binance: 公開 depth API を1回取り、RECORD_SIZES_USDC の各サイズで成行買いをシミュレーション
+ * - Uniswap v3（Base）: 同じブロックに固定して、手数料ティア × サイズごとに QuoterV2 で見積もり
+ * 読み取りだけで、発注もトランザクション送信もしない。
+ * 片方が失敗しても、失敗した理由を行として残して、もう片方は記録する。
+ */
+import { appendFileSync, existsSync, mkdirSync } from "node:fs";
+import { join } from "node:path";
+import {
+  createPublicClient,
+  formatUnits,
+  http,
+  parseUnits,
+  zeroAddress,
+} from "viem";
+import { base } from "viem/chains";
+import {
+  BASE_ADDRESSES,
+  FEE_TIERS,
+  factoryAbi,
+  poolAbi,
+  quoterV2Abi,
+  USDC_DECIMALS,
+  WETH_DECIMALS,
+} from "./lib/base.js";
+import { config } from "./lib/config.js";
+import type { Level } from "./lib/orderbook.js";
+import {
+  type BinanceSnapshot,
+  binanceRows,
+  csvHeader,
+  errorMessage,
+  errorRow,
+  type RecordRow,
+  type RunContext,
+  toCsvLine,
+  uniswapRow,
+} from "./lib/record-rows.js";
+import { spotUsdcPerEth } from "./lib/uniswap-math.js";
+
+type DepthResponse = {
+  lastUpdateId: number;
+  bids: [string, string][];
+  asks: [string, string][];
+};
+
+const toLevels = (rows: [string, string][]): Level[] =>
+  rows.map(([price, qty]) => [Number(price), Number(qty)] as const);
+
+async function fetchBinance(): Promise<BinanceSnapshot> {
+  const url = new URL("/api/v3/depth", config.binanceBaseUrl);
+  url.searchParams.set("symbol", config.binanceSymbol);
+  url.searchParams.set("limit", String(config.binanceDepthLimit));
+
+  const measuredAt = new Date().toISOString();
+  const startedAt = performance.now();
+  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
+  const body = await res.text();
+  const latencyMs = performance.now() - startedAt;
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} ${body.slice(0, 200)}`);
+  }
+  const depth = JSON.parse(body) as DepthResponse;
+  return {
+    lastUpdateId: depth.lastUpdateId,
+    measuredAt,
+    latencyMs,
+    asks: toLevels(depth.asks),
+    bids: toLevels(depth.bids),
+  };
+}
+
+const client = createPublicClient({
+  chain: base,
+  transport: http(config.baseRpcUrl, { timeout: 20_000, retryCount: 2 }),
+});
+
+async function recordUniswap(
+  ctx: RunContext,
+  blockNumber: bigint,
+  gasPrice: bigint,
+  binanceMid: number | undefined,
+): Promise<RecordRow[]> {
+  const rows: RecordRow[] = [];
+  // 公開 RPC に負荷をかけすぎないよう、ティアは順番に、サイズは並列で聞く
+  for (const fee of FEE_TIERS) {
+    const startedAtIso = new Date().toISOString();
+    try {
+      const pool = await client.readContract({
+        address: BASE_ADDRESSES.uniswapV3Factory,
+        abi: factoryAbi,
+        functionName: "getPool",
+        args: [BASE_ADDRESSES.usdc, BASE_ADDRESSES.weth, fee],
+        blockNumber,
+      });
+      if (pool === zeroAddress) continue;
+      const [sqrtPriceX96] = await client.readContract({
+        address: pool,
+        abi: poolAbi,
+        functionName: "slot0",
+        blockNumber,
+      });
+      const spot = spotUsdcPerEth(sqrtPriceX96);
+
+      const results = await Promise.all(
+        config.recordSizesUsdc.map(async (sizeUsdc) => {
+          const measuredAt = new Date().toISOString();
+          try {
+            const startedAt = performance.now();
+            // QuoterV2 は「実行してから revert する」作りなので simulateContract（eth_call）で読む
+            const { result } = await client.simulateContract({
+              address: BASE_ADDRESSES.quoterV2,
+              abi: quoterV2Abi,
+              functionName: "quoteExactInputSingle",
+              args: [
+                {
+                  tokenIn: BASE_ADDRESSES.usdc,
+                  tokenOut: BASE_ADDRESSES.weth,
+                  amountIn: parseUnits(String(sizeUsdc), USDC_DECIMALS),
+                  fee,
+                  sqrtPriceLimitX96: 0n,
+                },
+              ],
+              blockNumber,
+            });
+            const latencyMs = performance.now() - startedAt;
+            const [amountOut, , initializedTicksCrossed, gasEstimate] = result;
+            return uniswapRow(
+              ctx,
+              {
+                fee,
+                sizeUsdc,
+                measuredAt,
+                latencyMs,
+                spot,
+                ethOut: Number(formatUnits(amountOut, WETH_DECIMALS)),
+                initializedTicksCrossed,
+                gasEstimate,
+              },
+              gasPrice,
+              binanceMid,
+            );
+          } catch (error: unknown) {
+            return errorRow(ctx, "uniswap_v3_base", measuredAt, error, {
+              sizeUsdc,
+              fee,
+            });
+          }
+        }),
+      );
+      rows.push(...results);
+    } catch (error: unknown) {
+      rows.push(errorRow(ctx, "uniswap_v3_base", startedAtIso, error, { fee }));
+    }
+  }
+  return rows;
+}
+
+function appendRows(rows: readonly RecordRow[], runStarted: Date): string {
+  mkdirSync(config.dataDir, { recursive: true });
+  const file = join(
+    config.dataDir,
+    `${runStarted.toISOString().slice(0, 10)}.csv`,
+  );
+  const lines = rows.map(toCsvLine);
+  if (!existsSync(file)) lines.unshift(csvHeader());
+  appendFileSync(file, `${lines.join("\n")}\n`);
+  return file;
+}
+
+/** GitHub Actions の画面に結果を出す（ローカルでは何もしない） */
+function reportToActions(lines: string[], warnings: string[]) {
+  const summaryFile = process.env.GITHUB_STEP_SUMMARY;
+  if (summaryFile) appendFileSync(summaryFile, `${lines.join("\n")}\n`);
+  if (process.env.GITHUB_ACTIONS === "true") {
+    for (const w of warnings) console.log(`::warning::${w}`);
+  }
+}
+
+async function main() {
+  const runStarted = new Date();
+  const ctxBase = { runId: runStarted.toISOString() };
+
+  const [blockRes, gasRes, binanceRes] = await Promise.allSettled([
+    client.getBlockNumber(),
+    client.getGasPrice(),
+    fetchBinance(),
+  ]);
+  const baseBlock =
+    blockRes.status === "fulfilled" ? blockRes.value : undefined;
+  const ctx: RunContext = { ...ctxBase, baseBlock };
+
+  const rows: RecordRow[] = [];
+  let binanceMid: number | undefined;
+  if (binanceRes.status === "fulfilled") {
+    const snap = binanceRes.value;
+    const bid = snap.bids[0]?.[0];
+    const ask = snap.asks[0]?.[0];
+    binanceMid =
+      bid === undefined || ask === undefined ? undefined : (bid + ask) / 2;
+    rows.push(
+      ...binanceRows(
+        ctx,
+        snap,
+        config.recordSizesUsdc,
+        config.binanceTakerFeeBps,
+      ),
+    );
+  } else {
+    rows.push(errorRow(ctx, "binance", ctx.runId, binanceRes.reason, {}));
+  }
+
+  if (blockRes.status === "fulfilled" && gasRes.status === "fulfilled") {
+    rows.push(
+      ...(await recordUniswap(ctx, blockRes.value, gasRes.value, binanceMid)),
+    );
+  } else {
+    const reason =
+      blockRes.status === "rejected"
+        ? blockRes.reason
+        : gasRes.status === "rejected"
+          ? gasRes.reason
+          : undefined;
+    rows.push(errorRow(ctx, "uniswap_v3_base", ctx.runId, reason));
+  }
+
+  const file = appendRows(rows, runStarted);
+
+  const report: string[] = [
+    `### 計測 ${ctx.runId}（Base block ${baseBlock ?? "取得失敗"}）`,
+    "",
+    "| 取引所 | 成功 | 失敗 | 失敗の理由（先頭） |",
+    "| --- | ---: | ---: | --- |",
+  ];
+  const warnings: string[] = [];
+  for (const venue of ["binance", "uniswap_v3_base"] as const) {
+    const mine = rows.filter((r) => r.venue === venue);
+    const ok = mine.filter((r) => r.status === "ok").length;
+    const failed = mine.filter((r) => r.status !== "ok");
+    const firstError = failed.find((r) => r.error)?.error;
+    report.push(
+      `| ${venue} | ${ok} | ${failed.length} | ${firstError ?? "-"} |`,
+    );
+    if (ok === 0) {
+      warnings.push(`${venue} の計測に失敗しました: ${firstError ?? "不明"}`);
+    }
+  }
+  console.log(report.join("\n"));
+  console.log(`${rows.length} 行を ${file} に追記しました。`);
+  reportToActions(report, warnings);
+
+  if (rows.every((r) => r.status !== "ok")) {
+    process.exitCode = 1;
+  }
+}
+
+main().catch((error: unknown) => {
+  console.error(errorMessage(error));
+  console.error(error);
+  process.exitCode = 1;
+});
