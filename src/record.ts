@@ -3,6 +3,7 @@
  * - Binance: 公開 depth API を1回取り、RECORD_SIZES_USDC の各サイズで成行買いをシミュレーション
  * - Uniswap v3（Base）: 同じブロックに固定して、手数料ティア × サイズごとに QuoterV2 で見積もり
  * 読み取りだけで、発注もトランザクション送信もしない。
+ * - CoinGecko（任意）: COINGECKO_API_KEY があれば ETH の USDC 建て価格を取り、各行に基準価格の列として入れる
  * 片方が失敗しても、失敗した理由を行として残して、もう片方は記録する。
  */
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
@@ -29,9 +30,11 @@ import type { Level } from "./lib/orderbook.js";
 import {
   type BinanceSnapshot,
   binanceRows,
+  type CoinGeckoPrice,
   csvHeader,
   errorMessage,
   errorRow,
+  parseCoinGeckoPrice,
   type RecordRow,
   type RunContext,
   toCsvLine,
@@ -69,6 +72,26 @@ async function fetchBinance(): Promise<BinanceSnapshot> {
     asks: toLevels(depth.asks),
     bids: toLevels(depth.bids),
   };
+}
+
+/** CoinGecko Pro API の /simple/price で ETH と USDC の USD 価格を取る。キーはヘッダーで送り、ログには出さない */
+async function fetchCoinGecko(apiKey: string): Promise<CoinGeckoPrice> {
+  const url = new URL(
+    `${config.coingeckoBaseUrl.replace(/\/$/, "")}/simple/price`,
+  );
+  url.searchParams.set("ids", "ethereum,usd-coin");
+  url.searchParams.set("vs_currencies", "usd");
+  url.searchParams.set("include_last_updated_at", "true");
+  url.searchParams.set("precision", "full");
+  const res = await fetch(url, {
+    headers: { accept: "application/json", "x-cg-pro-api-key": apiKey },
+    signal: AbortSignal.timeout(15_000),
+  });
+  const body = await res.text();
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status} ${body.slice(0, 200)}`);
+  }
+  return parseCoinGeckoPrice(JSON.parse(body));
 }
 
 const client = createPublicClient({
@@ -182,16 +205,28 @@ async function main() {
   const runStarted = new Date();
   const ctxBase = { runId: runStarted.toISOString() };
 
-  const [blockRes, gasRes, binanceRes] = await Promise.allSettled([
-    client.getBlockNumber(),
-    client.getGasPrice(),
-    fetchBinance(),
-  ]);
+  const apiKey = config.coingeckoApiKey;
+  const [blockRes, gasRes, binanceRes, coingeckoRes] = await Promise.allSettled(
+    [
+      client.getBlockNumber(),
+      client.getGasPrice(),
+      fetchBinance(),
+      apiKey === undefined
+        ? Promise.resolve(undefined)
+        : fetchCoinGecko(apiKey),
+    ],
+  );
   const baseBlock =
     blockRes.status === "fulfilled" ? blockRes.value : undefined;
-  const ctx: RunContext = { ...ctxBase, baseBlock };
+  const coingecko =
+    coingeckoRes.status === "fulfilled" ? coingeckoRes.value : undefined;
+  const ctx: RunContext = { ...ctxBase, baseBlock, coingecko };
 
   const rows: RecordRow[] = [];
+  // キーがあるのに取れなかったとき（期限切れなど）は、理由を行として残す。他の計測は続ける
+  if (coingeckoRes.status === "rejected") {
+    rows.push(errorRow(ctx, "coingecko", ctx.runId, coingeckoRes.reason));
+  }
   let binanceMid: number | undefined;
   if (binanceRes.status === "fulfilled") {
     const snap = binanceRes.value;
@@ -246,11 +281,22 @@ async function main() {
       warnings.push(`${venue} の計測に失敗しました: ${firstError ?? "不明"}`);
     }
   }
+  if (apiKey === undefined) {
+    report.push("| coingecko | - | - | COINGECKO_API_KEY が未設定（列は空） |");
+  } else if (coingecko === undefined) {
+    const reason = rows.find((r) => r.venue === "coingecko")?.error;
+    report.push(`| coingecko | 0 | 1 | ${reason ?? "-"} |`);
+    warnings.push(`CoinGecko の価格を取れませんでした: ${reason ?? "不明"}`);
+  } else {
+    report.push(
+      `| coingecko | 1 | 0 | - （ETH ${coingecko.ethUsdc.toFixed(2)} USDC） |`,
+    );
+  }
   console.log(report.join("\n"));
   console.log(`${rows.length} 行を ${file} に追記しました。`);
   reportToActions(report, warnings);
 
-  if (rows.every((r) => r.status !== "ok")) {
+  if (rows.every((r) => r.status !== "ok" && r.status !== "partial")) {
     process.exitCode = 1;
   }
 }

@@ -66,6 +66,14 @@ QuoterV2 は view 関数ではなく、スワップを実行してから revert 
 
 Settings → Secrets and variables → Actions → New repository secret で、名前 `BASE_RPC_URL`、値に RPC の URL を登録します。未登録なら公開エンドポイントを使います。URL にキーが含まれることが多いので、コードや `.env.example` には書かないでください。
 
+#### CoinGecko の価格を基準として記録する（任意）
+
+CoinGecko Pro API（Analyst などの有料プラン）のキーを Secret に登録すると、各回で CoinGecko の ETH 価格（ETH/USD を USDC/USD で割った USDC 建て）も取り、各行に「CoinGecko 比で何 bps 不利か」を入れます。
+
+- Settings → Secrets and variables → Actions → New repository secret で、名前 `COINGECKO_API_KEY`、値に API キーを登録します。
+- 未登録やキーの期限切れのときは CoinGecko の列が空になるだけで、Binance と Uniswap の計測は続きます（失敗した回は `venue=coingecko` の `status=error` 行が残ります）。
+- キーはヘッダー（`x-cg-pro-api-key`）で送り、ログや CSV には出しません。
+
 #### 手元で回す場合
 
 ```bash

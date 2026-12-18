@@ -5,7 +5,7 @@
 import { applyTakerFee, type Level, simulateMarketBuy } from "./orderbook.js";
 import { diffBps } from "./uniswap-math.js";
 
-export type Venue = "binance" | "uniswap_v3_base";
+export type Venue = "binance" | "uniswap_v3_base" | "coingecko";
 
 /** CSV の列。順番がそのまま CSV の列順になる */
 export const CSV_COLUMNS = [
@@ -33,6 +33,10 @@ export const CSV_COLUMNS = [
   "all_in_vs_binance_mid_bps",
   "levels_or_ticks",
   "fully_filled",
+  "coingecko_eth_usdc",
+  "coingecko_updated_at",
+  "vs_coingecko_bps",
+  "all_in_vs_coingecko_bps",
 ] as const;
 
 export type CsvColumn = (typeof CSV_COLUMNS)[number];
@@ -46,7 +50,62 @@ export type RunContext = {
   runId: string;
   /** Base のブロック番号。取れなかったときは undefined */
   baseBlock: bigint | undefined;
+  /** 同じ回に取った CoinGecko の価格。キー未設定や取得失敗なら undefined */
+  coingecko?: CoinGeckoPrice | undefined;
 };
+
+export type CoinGeckoPrice = {
+  /** ETH の USDC 建て価格（ETH/USD ÷ USDC/USD） */
+  ethUsdc: number;
+  /** CoinGecko 側で ETH の価格が更新された時刻（ISO 8601） */
+  updatedAt: string | undefined;
+};
+
+/** /simple/price の応答（ids=ethereum,usd-coin、vs_currencies=usd）から ETH の USDC 建て価格を出す */
+export function parseCoinGeckoPrice(body: unknown): CoinGeckoPrice {
+  const data = body as Record<
+    string,
+    { usd?: number; last_updated_at?: number } | undefined
+  >;
+  const ethUsd = data.ethereum?.usd;
+  const usdcUsd = data["usd-coin"]?.usd;
+  if (typeof ethUsd !== "number" || !(ethUsd > 0)) {
+    throw new Error("CoinGecko の応答に ethereum.usd がありません");
+  }
+  if (typeof usdcUsd !== "number" || !(usdcUsd > 0)) {
+    throw new Error("CoinGecko の応答に usd-coin.usd がありません");
+  }
+  const updated = data.ethereum?.last_updated_at;
+  return {
+    ethUsdc: ethUsd / usdcUsd,
+    updatedAt:
+      typeof updated === "number"
+        ? new Date(updated * 1000).toISOString()
+        : undefined,
+  };
+}
+
+/** CoinGecko の列（同じ回のどの行にも同じ基準価格を入れ、その価格との差を出す） */
+function coingeckoColumns(
+  ctx: RunContext,
+  effectivePrice: number | undefined,
+  allInPrice: number | undefined,
+): RecordRow {
+  const cg = ctx.coingecko;
+  if (cg === undefined) return {};
+  return {
+    coingecko_eth_usdc: cg.ethUsdc.toFixed(4),
+    coingecko_updated_at: cg.updatedAt,
+    vs_coingecko_bps:
+      effectivePrice === undefined
+        ? undefined
+        : diffBps(effectivePrice, cg.ethUsdc).toFixed(3),
+    all_in_vs_coingecko_bps:
+      allInPrice === undefined
+        ? undefined
+        : diffBps(allInPrice, cg.ethUsdc).toFixed(3),
+  };
+}
 
 export type BinanceSnapshot = {
   lastUpdateId: number;
@@ -102,6 +161,7 @@ export function binanceRows(
         all_in_vs_binance_mid_bps: vsMid?.toFixed(3),
         levels_or_ticks: buy.levelsConsumed,
         fully_filled: buy.fullyFilled,
+        ...coingeckoColumns(ctx, effective, effective),
       };
     } catch (error: unknown) {
       return { ...base, status: "error", error: errorMessage(error) };
@@ -160,6 +220,7 @@ export function uniswapRow(
         : diffBps(allIn, binanceMid).toFixed(3),
     levels_or_ticks: q.initializedTicksCrossed,
     fully_filled: true,
+    ...coingeckoColumns(ctx, effective, allIn),
   };
 }
 

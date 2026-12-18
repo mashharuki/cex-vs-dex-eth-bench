@@ -35,6 +35,8 @@ jobs:
     env:
       # 未設定なら公開エンドポイント（https://mainnet.base.org）を使う
       BASE_RPC_URL: ${{ secrets.BASE_RPC_URL }}
+      # 任意。CoinGecko Pro API（Analyst など）のキー。未設定や期限切れでも他の計測は続く
+      COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
       # 10,000 USDC でも板を使い切れるよう多めに取る
       BINANCE_DEPTH_LIMIT: "500"
       RECORD_SIZES_USDC: "100,1000,10000"

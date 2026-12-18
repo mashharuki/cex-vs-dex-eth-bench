@@ -67,6 +67,7 @@ test/                 純粋関数と ABI のテスト
   - Uniswap v3: https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments
   - USDC: https://developers.circle.com/stablecoins/usdc-contract-addresses
 - Binance の市場データは `https://data-api.binance.vision`（APIキー不要の市場データ専用URL）を使う。
+- CoinGecko は Pro API（`https://pro-api.coingecko.com/api/v3`、ヘッダー `x-cg-pro-api-key`）の `/simple/price` を基準価格として使う。キーは `COINGECKO_API_KEY`（GitHub では Secret）で渡し、未設定や失敗でも他の計測は止めない。
 - ライブラリやAPIの使い方は、書く前に公式ドキュメントで現行の書き方を確認する。
 
 ## 計測データの扱い

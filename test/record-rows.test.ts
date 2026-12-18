@@ -4,6 +4,7 @@ import {
   CSV_COLUMNS,
   csvHeader,
   errorRow,
+  parseCoinGeckoPrice,
   parseCsvLine,
   toCsvLine,
   uniswapRow,
@@ -92,5 +93,60 @@ describe("CSV", () => {
       'HTTP 451 {"code":0,"msg":"a, b"}',
     );
     expect(parseCsvLine(csvHeader())).toEqual([...CSV_COLUMNS]);
+  });
+});
+
+describe("CoinGecko", () => {
+  it("ETH/USD を USDC/USD で割って USDC 建てにする", () => {
+    const p = parseCoinGeckoPrice({
+      ethereum: { usd: 3000, last_updated_at: 1_766_000_000 },
+      "usd-coin": { usd: 0.9995, last_updated_at: 1_766_000_000 },
+    });
+    expect(p.ethUsdc).toBeCloseTo(3000 / 0.9995, 8);
+    expect(p.updatedAt).toBe(new Date(1_766_000_000 * 1000).toISOString());
+  });
+
+  it("価格が欠けていたらエラーにする", () => {
+    expect(() => parseCoinGeckoPrice({ ethereum: { usd: 3000 } })).toThrow(
+      "usd-coin",
+    );
+  });
+
+  it("CoinGecko の価格があれば、各行にその価格との差を入れる", () => {
+    const withCg = {
+      ...ctx,
+      coingecko: { ethUsdc: 3000, updatedAt: undefined },
+    };
+    const row = uniswapRow(
+      withCg,
+      {
+        fee: 500,
+        sizeUsdc: 1000,
+        measuredAt: ctx.runId,
+        latencyMs: 50,
+        spot: 3000,
+        ethOut: 1000 / 3003,
+        initializedTicksCrossed: 0,
+        gasEstimate: 0n,
+      },
+      0n,
+      3000,
+    );
+    expect(Number(row.vs_coingecko_bps)).toBeCloseTo(10, 2);
+    expect(Number(row.all_in_vs_coingecko_bps)).toBeCloseTo(10, 2);
+    // CoinGecko がない回は列が空
+    const [binance] = binanceRows(
+      ctx,
+      {
+        lastUpdateId: 1,
+        measuredAt: ctx.runId,
+        latencyMs: 1,
+        asks: [[3000, 1]],
+        bids: [[2999, 1]],
+      },
+      [100],
+      10,
+    );
+    expect(binance?.coingecko_eth_usdc).toBeUndefined();
   });
 });

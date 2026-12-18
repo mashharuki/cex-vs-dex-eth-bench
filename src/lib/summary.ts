@@ -31,6 +31,10 @@ export type GroupSummary = {
   lastAt: string | undefined;
   /** Binance 仲値比のコスト（bps）。Uniswap はガス代込み */
   allInVsBinanceMidBps: { p10?: number; median?: number; p90?: number };
+  /** CoinGecko の ETH 価格（USDC 建て）比のコスト（bps）。Uniswap はガス代込み。キーがない期間は数に入らない */
+  allInVsCoinGeckoBpsMedian: number | undefined;
+  /** CoinGecko の列が入っていた回数 */
+  coingeckoSamples: number;
   /** 自分の基準価格（Binance は仲値、Uniswap はプール価格）比のコスト（bps、ガス代抜き） */
   vsRefBpsMedian: number | undefined;
   latencyMsMedian: number | undefined;
@@ -106,6 +110,11 @@ export function summarize(rows: readonly CsvRecord[]): GroupSummary[] {
         median: percentile(allIn, 0.5),
         p90: percentile(allIn, 0.9),
       },
+      allInVsCoinGeckoBpsMedian: percentile(
+        nums(picked, "all_in_vs_coingecko_bps"),
+        0.5,
+      ),
+      coingeckoSamples: nums(picked, "all_in_vs_coingecko_bps").length,
       vsRefBpsMedian: percentile(nums(picked, "vs_ref_bps"), 0.5),
       latencyMsMedian: percentile(nums(picked, "latency_ms"), 0.5),
       gasCostUsdMedian: percentile(nums(picked, "gas_cost_usd"), 0.5),
@@ -135,11 +144,12 @@ export function toMarkdown(
     `集計日時（UTC）: ${generatedAt}`,
     "",
     "- コストは Binance の仲値（同じ回に取得）と比べて何 bps 不利かです。Binance はテイカー手数料込み、Uniswap はプール手数料と L2 ガス代込みです（L1 データ手数料は含みません）。",
+    "- CoinGecko 比は、同じ回に取った CoinGecko の ETH 価格（ETH/USD を USDC/USD で割った USDC 建て）との差です。取れた回だけで集計しています。",
     "- Uniswap は回ごとに、いちばん多く ETH を受け取れた手数料ティアを使っています。",
     "- 数値は計測した期間の値です。手数料率やガス代は変わります。",
     "",
-    "| 取引所 | サイズ(USDC) | 回数 | 失敗 | コスト中央値(bps) | p10〜p90(bps) | 自分の基準価格比 中央値(bps) | ガス代 中央値(USD) | 応答時間 中央値(ms) | 有利だったティア | 期間 |",
-    "| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | --- | --- |",
+    "| 取引所 | サイズ(USDC) | 回数 | 失敗 | コスト中央値(bps) | p10〜p90(bps) | CoinGecko比 中央値(bps)〔回数〕 | 自分の基準価格比 中央値(bps) | ガス代 中央値(USD) | 応答時間 中央値(ms) | 有利だったティア | 期間 |",
+    "| --- | ---: | ---: | ---: | ---: | --- | ---: | ---: | ---: | ---: | --- | --- |",
   ];
   for (const s of summaries) {
     const tiers = Object.entries(s.bestFeeTiers)
@@ -147,7 +157,7 @@ export function toMarkdown(
       .map(([tier, count]) => `${tier}: ${count}回`)
       .join(", ");
     lines.push(
-      `| ${s.venue} | ${s.sizeUsdc} | ${s.samples} | ${s.errors} | ${fmt(s.allInVsBinanceMidBps.median, 2)} | ${fmt(s.allInVsBinanceMidBps.p10, 2)}〜${fmt(s.allInVsBinanceMidBps.p90, 2)} | ${fmt(s.vsRefBpsMedian, 2)} | ${fmt(s.gasCostUsdMedian, 4)} | ${fmt(s.latencyMsMedian, 0)} | ${tiers || "-"} | ${s.firstAt ?? "-"} 〜 ${s.lastAt ?? "-"} |`,
+      `| ${s.venue} | ${s.sizeUsdc} | ${s.samples} | ${s.errors} | ${fmt(s.allInVsBinanceMidBps.median, 2)} | ${fmt(s.allInVsBinanceMidBps.p10, 2)}〜${fmt(s.allInVsBinanceMidBps.p90, 2)} | ${fmt(s.allInVsCoinGeckoBpsMedian, 2)}〔${s.coingeckoSamples}〕 | ${fmt(s.vsRefBpsMedian, 2)} | ${fmt(s.gasCostUsdMedian, 4)} | ${fmt(s.latencyMsMedian, 0)} | ${tiers || "-"} | ${s.firstAt ?? "-"} 〜 ${s.lastAt ?? "-"} |`,
     );
   }
   return `${lines.join("\n")}\n`;
