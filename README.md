@@ -121,13 +121,13 @@ pnpm test        # Vitest（板の計算、価格の換算、ABIのセレクタ�
 
 `.github/workflows/ci.yml` が、main へのプッシュとプルリクエストのたびに次のジョブを回します。外部APIへの計測はせず、Secrets も使いません。
 
-| ジョブ | 中身 |
-| --- | --- |
-| ビルド | `pnpm build` |
-| リンター・構文チェック | `biome ci .` と `pnpm typecheck` |
-| テスト | `pnpm test` |
-| SCA（Trivy） | `trivy fs`（依存の脆弱性、秘密情報、設定ミス）。修正版がある HIGH / CRITICAL で失敗 |
-| SAST（Semgrep） | Semgrep Registry の `p/default`、`p/typescript`、`p/github-actions`。検出があれば失敗 |
+| ジョブ                 | 中身                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| ビルド                 | `pnpm build`                                                                          |
+| リンター・構文チェック | `biome ci .` と `pnpm typecheck`                                                      |
+| テスト                 | `pnpm test`                                                                           |
+| SCA（Trivy）           | `trivy fs`（依存の脆弱性、秘密情報、設定ミス）。修正版がある HIGH / CRITICAL で失敗   |
+| SAST（Semgrep）        | Semgrep Registry の `p/default`、`p/typescript`、`p/github-actions`。検出があれば失敗 |
 
 Trivy と Semgrep の結果は SARIF として Security タブの Code scanning にも送ります。
 
