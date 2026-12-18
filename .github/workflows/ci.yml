@@ -26,7 +26,7 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v6.1.0
+      - uses: actions/checkout@v7.0.1
       # ワークフローと actions.lock がずれていないかを確かめる
       # （v0.2.0 は composite action の中の参照が抜けた lockfile を通すことがあるので v0.4.0 にする）
       - run: gh extension install github/gh-actions-lock --pin v0.4.0
@@ -37,7 +37,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6.1.0
+      - uses: actions/checkout@v7.0.1
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v6.5.0
         with:
@@ -52,7 +52,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6.1.0
+      - uses: actions/checkout@v7.0.1
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v6.5.0
         with:
@@ -71,7 +71,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v6.1.0
+      - uses: actions/checkout@v7.0.1
       - uses: pnpm/action-setup@v6.1.1
       - uses: actions/setup-node@v6.5.0
         with:
@@ -89,7 +89,7 @@ jobs:
       # SARIF を GitHub の Security タブ（Code scanning）に送るため
       security-events: write
     steps:
-      - uses: actions/checkout@v6.1.0
+      - uses: actions/checkout@v7.0.1
       - uses: aquasecurity/setup-trivy@v0.3.1
         with:
           version: v0.77.0
@@ -128,7 +128,7 @@ jobs:
       contents: read
       security-events: write
     steps:
-      - uses: actions/checkout@v6.1.0
+      - uses: actions/checkout@v7.0.1
       - uses: actions/setup-python@v6.3.0
         with:
           python-version: "3.13"
