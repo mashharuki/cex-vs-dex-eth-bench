@@ -12,6 +12,7 @@
     "uniswap": "tsx src/uniswap-quote.ts",
     "record": "tsx src/record.ts",
     "summarize": "tsx src/summarize.ts",
+    "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc --noEmit",
     "lint": "biome check .",
     "format": "biome check --write .",

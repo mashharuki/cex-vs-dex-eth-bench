@@ -32,6 +32,7 @@ pnpm binance     # Binance の板から NOTIONAL_USDC 分の成行買いをシ�
 pnpm uniswap     # Base の QuoterV2 で USDC→WETH を手数料ティアごとに見積もり
 pnpm record      # 両方を1回計測して data/<UTCの日付>.csv に追記（GitHub Actions が10分おきに実行）
 pnpm summarize   # data/*.csv を集計して data/SUMMARY.md に書く
+pnpm build       # src/ を dist/ に出力（ビルド確認用）
 pnpm typecheck   # 型チェック
 pnpm lint        # Biome のチェック
 pnpm format      # Biome で自動修正
@@ -39,6 +40,8 @@ pnpm test        # Vitest
 ```
 
 変更したら、コミット前に `pnpm format && pnpm lint && pnpm typecheck && pnpm test` を通してください。
+
+プルリクエストでは `.github/workflows/ci.yml` がビルド、Biome と型チェック、テスト、Trivy（SCA）、Semgrep（SAST）を回します。CI では外部APIを呼ばず、Secrets も使わない。
 
 ## ディレクトリ構成
 

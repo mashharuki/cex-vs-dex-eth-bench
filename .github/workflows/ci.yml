@@ -1,0 +1,136 @@
+# プッシュとプルリクエストのたびに、ビルド・リンター・テスト・SCA（Trivy）・SAST（Semgrep）を回す。
+# 外部APIへの計測はしない（Secrets も使わない）。計測の動作確認は record.yml 側で行う。
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: ビルド
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # src/ を dist/ に JavaScript として出力できるかを確かめる
+      - run: pnpm build
+
+  lint:
+    name: リンター・構文チェック
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # Biome の lint とフォーマットのチェック（CI 用のコマンドで、書き換えはしない）
+      - name: Biome
+        run: pnpm exec biome ci .
+      # テストコードも含めた型チェック
+      - name: 型チェック
+        run: pnpm typecheck
+
+  test:
+    name: テスト
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm test
+
+  trivy:
+    name: SCA（Trivy）
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # SARIF を GitHub の Security タブ（Code scanning）に送るため
+      security-events: write
+    steps:
+      - uses: actions/checkout@v6
+      # 2026年3月に trivy-action などのタグが書き換えられる事件があったので、
+      # セキュリティ系のアクションはタグではなくコミットで固定する
+      - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
+        with:
+          version: v0.70.0
+          cache: true
+      # すべての重大度を SARIF に書き出して Security タブで見られるようにする
+      - name: スキャン（SARIF）
+        run: >-
+          trivy fs .
+          --scanners vuln,secret,misconfig
+          --format sarif
+          --output trivy.sarif
+          --exit-code 0
+      - name: SARIF をアップロード
+        if: ${{ !cancelled() && hashFiles('trivy.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: trivy.sarif
+          category: trivy
+      # HIGH / CRITICAL で、修正版が出ているものがあればジョブを失敗させる
+      - name: HIGH / CRITICAL があれば失敗
+        run: >-
+          trivy fs .
+          --scanners vuln,secret,misconfig
+          --severity HIGH,CRITICAL
+          --ignore-unfixed
+          --exit-code 1
+
+  semgrep:
+    name: SAST（Semgrep）
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.13"
+      - name: Semgrep を入れる
+        run: python -m pip install semgrep==1.190.0
+      # Semgrep Registry の公開ルールセットを使う（ログインやトークンは不要）。
+      # 見つかったら --error で失敗させる。SARIF は Security タブにも送る
+      - name: スキャン
+        run: >-
+          semgrep scan
+          --config p/default
+          --config p/typescript
+          --config p/github-actions
+          --metrics=off
+          --sarif-output=semgrep.sarif
+          --error
+      - name: SARIF をアップロード
+        if: ${{ !cancelled() && hashFiles('semgrep.sarif') != '' }}
+        uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          sarif_file: semgrep.sarif
+          category: semgrep
