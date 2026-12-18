@@ -43,6 +43,8 @@ pnpm test        # Vitest
 
 プルリクエストでは `.github/workflows/ci.yml` がビルド、Biome と型チェック、テスト、Trivy（SCA）、Semgrep（SAST）を回します。CI では外部APIを呼ばず、Secrets も使わない。
 
+ワークフローのアクションは `.github/workflows/actions.lock`（`gh actions-lock`）でコミットを固定している。ワークフローを足したり `uses:` を変えたりしたら、`gh actions-lock` を実行して lockfile も同じコミットに入れる（CI の「actions.lock の検査」が `--verify` で確認する）。
+
 ## ディレクトリ構成
 
 ```
