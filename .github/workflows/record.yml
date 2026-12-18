@@ -42,7 +42,7 @@ jobs:
       RECORD_SIZES_USDC: "100,1000,10000"
       DATA_DIR: data
     steps:
-      - uses: actions/checkout@v6.1.0
+      - uses: actions/checkout@v7.0.1
 
       - uses: pnpm/action-setup@v6.1.1
 
