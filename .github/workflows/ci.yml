@@ -78,13 +78,15 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - uses: aquasecurity/setup-trivy@81e514348e19b6112ce2a7e3ecbafe19c1e1f567 # v0.3.1
         with:
-          version: v0.70.0
+          version: v0.77.0
           cache: true
+      # 開発用の依存（Vitest や tsx など）も CI で動くので対象に含める。
       # すべての重大度を SARIF に書き出して Security タブで見られるようにする
       - name: スキャン（SARIF）
         run: >-
           trivy fs .
           --scanners vuln,secret,misconfig
+          --include-dev-deps
           --format sarif
           --output trivy.sarif
           --exit-code 0
@@ -99,6 +101,7 @@ jobs:
         run: >-
           trivy fs .
           --scanners vuln,secret,misconfig
+          --include-dev-deps
           --severity HIGH,CRITICAL
           --ignore-unfixed
           --exit-code 1
