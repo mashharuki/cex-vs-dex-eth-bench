@@ -1,0 +1,90 @@
+# Binance（CEX）と Base の Uniswap v3（DEX）の見積もりを定期的に取り、
+# CSV を measurements ブランチに積み上げる。main には計測データを入れない。
+# 読み取りだけで、発注もトランザクション送信もしない。
+name: 計測（CEX vs DEX）
+
+on:
+  schedule:
+    # 1時間おき（GitHub の混雑で遅れたり飛ばされたりすることがある）。
+    # 毎時0分は混むので4分ずらしている
+    - cron: "4 * * * *"
+  # Actions の画面から手動でも回せる
+  workflow_dispatch:
+  # プルリクエストでは1回だけ計測して、ランナーから API に届くかを確かめる（データは保存しない）
+  pull_request:
+    paths:
+      - "src/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - ".github/workflows/record.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  # 定期実行どうしは並ばせて、measurements ブランチへの push がぶつからないようにする
+  group: ${{ github.event_name == 'pull_request' && format('record-pr-{0}', github.ref) || 'record-measurements' }}
+  cancel-in-progress: false
+
+jobs:
+  record:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    env:
+      # 未設定なら公開エンドポイント（https://mainnet.base.org）を使う
+      BASE_RPC_URL: ${{ secrets.BASE_RPC_URL }}
+      # 任意。CoinGecko Pro API（Analyst など）のキー。未設定や期限切れでも他の計測は続く
+      COINGECKO_API_KEY: ${{ secrets.COINGECKO_API_KEY }}
+      # 10,000 USDC でも板を使い切れるよう多めに取る
+      BINANCE_DEPTH_LIMIT: "500"
+      RECORD_SIZES_USDC: "100,1000,10000"
+      DATA_DIR: data
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: measurements ブランチを data/ に用意する
+        if: github.event_name != 'pull_request'
+        run: |
+          if git ls-remote --exit-code --heads origin measurements >/dev/null; then
+            git fetch --depth=1 origin measurements:measurements
+            git worktree add data measurements
+          else
+            git worktree add --orphan -b measurements data
+          fi
+
+      - name: 計測する
+        run: pnpm record
+
+      - name: 集計を更新する
+        if: ${{ !cancelled() }}
+        run: pnpm summarize
+
+      - name: measurements ブランチに保存する
+        if: ${{ !cancelled() && github.event_name != 'pull_request' }}
+        working-directory: data
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          if git diff --cached --quiet; then
+            echo "保存する変更はありません"
+            exit 0
+          fi
+          git commit -m "計測 $(date -u +%Y-%m-%dT%H:%MZ)"
+          for i in 1 2 3; do
+            if git push origin measurements; then exit 0; fi
+            git pull --rebase origin measurements
+            sleep 5
+          done
+          exit 1
