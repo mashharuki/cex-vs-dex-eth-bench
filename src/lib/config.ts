@@ -5,6 +5,12 @@ if (existsSync(".env")) {
   process.loadEnvFile(".env");
 }
 
+/**
+ * 環境変数から数値を読み込む
+ * @param name 
+ * @param fallback 
+ * @returns 
+ */
 function readNumber(name: string, fallback: number): number {
   const raw = process.env[name];
   if (raw === undefined || raw === "") return fallback;
@@ -15,6 +21,12 @@ function readNumber(name: string, fallback: number): number {
   return value;
 }
 
+/**
+ * 環境変数から数値のリストを読み込む
+ * @param name 
+ * @param fallback 
+ * @returns 
+ */
 function readNumberList(name: string, fallback: number[]): number[] {
   const raw = process.env[name];
   if (raw === undefined || raw.trim() === "") return fallback;
@@ -28,6 +40,7 @@ function readNumberList(name: string, fallback: number[]): number[] {
   return values;
 }
 
+// 設定値をまとめる
 export const config = {
   baseRpcUrl: process.env.BASE_RPC_URL || "https://mainnet.base.org",
   binanceBaseUrl:

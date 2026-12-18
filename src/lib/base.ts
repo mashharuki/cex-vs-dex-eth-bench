@@ -14,12 +14,14 @@ export const BASE_ADDRESSES = {
   usdc: "0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913",
 } as const satisfies Record<string, Address>;
 
+// 暗号資産・ステーブルコインのデシマル数
 export const WETH_DECIMALS = 18;
 export const USDC_DECIMALS = 6;
 
 /** Uniswap v3 の手数料ティア（単位は 1/1,000,000）。100 = 0.01%, 500 = 0.05% */
 export const FEE_TIERS = [100, 500, 3000, 10000] as const;
 
+// Uniswap v3 の QuoterV2 コントラクト ABI
 export const quoterV2Abi = [
   {
     type: "function",
@@ -47,6 +49,7 @@ export const quoterV2Abi = [
   },
 ] as const;
 
+// Uniswap v3 の Factory コントラクト ABI
 export const factoryAbi = [
   {
     type: "function",

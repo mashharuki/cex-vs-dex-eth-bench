@@ -18,8 +18,8 @@ import {
 import { base } from "viem/chains";
 import {
   BASE_ADDRESSES,
-  FEE_TIERS,
   factoryAbi,
+  FEE_TIERS,
   poolAbi,
   quoterV2Abi,
   USDC_DECIMALS,
@@ -28,8 +28,8 @@ import {
 import { config } from "./lib/config.js";
 import type { Level } from "./lib/orderbook.js";
 import {
-  type BinanceSnapshot,
   binanceRows,
+  type BinanceSnapshot,
   type CoinGeckoPrice,
   csvHeader,
   errorMessage,
@@ -51,6 +51,10 @@ type DepthResponse = {
 const toLevels = (rows: [string, string][]): Level[] =>
   rows.map(([price, qty]) => [Number(price), Number(qty)] as const);
 
+/**
+ * Binance の板を取得する
+ * @returns 
+ */
 async function fetchBinance(): Promise<BinanceSnapshot> {
   const url = new URL("/api/v3/depth", config.binanceBaseUrl);
   url.searchParams.set("symbol", config.binanceSymbol);
@@ -74,8 +78,14 @@ async function fetchBinance(): Promise<BinanceSnapshot> {
   };
 }
 
-/** CoinGecko Pro API の /simple/price で ETH と USDC の USD 価格を取る。キーはヘッダーで送り、ログには出さない */
+/** 
+ * CoinGecko Pro API の /simple/price で ETH と USDC の USD 価格を取る。
+ * キーはヘッダーで送り、ログには出さない
+ * @param apiKey
+ * @returns
+ */
 async function fetchCoinGecko(apiKey: string): Promise<CoinGeckoPrice> {
+  // CoinGecko の API は、無料プランだと1分間に10回までしか呼べないので、失敗したらエラーとして残す
   const url = new URL(
     `${config.coingeckoBaseUrl.replace(/\/$/, "")}/simple/price`,
   );
@@ -94,11 +104,20 @@ async function fetchCoinGecko(apiKey: string): Promise<CoinGeckoPrice> {
   return parseCoinGeckoPrice(JSON.parse(body));
 }
 
+// Viem の PublicClient を作る。Base RPC は公開 RPC なので、タイムアウトとリトライを設定する
 const client = createPublicClient({
   chain: base,
   transport: http(config.baseRpcUrl, { timeout: 20_000, retryCount: 2 }),
 });
 
+/**
+ * Uniswap の板を記録する
+ * @param ctx 
+ * @param blockNumber 
+ * @param gasPrice 
+ * @param binanceMid 
+ * @returns 
+ */
 async function recordUniswap(
   ctx: RunContext,
   blockNumber: bigint,
@@ -110,6 +129,7 @@ async function recordUniswap(
   for (const fee of FEE_TIERS) {
     const startedAtIso = new Date().toISOString();
     try {
+      // プールのアドレスを取得する
       const pool = await client.readContract({
         address: BASE_ADDRESSES.uniswapV3Factory,
         abi: factoryAbi,
@@ -118,6 +138,8 @@ async function recordUniswap(
         blockNumber,
       });
       if (pool === zeroAddress) continue;
+
+      // プールの現在価格を取得する
       const [sqrtPriceX96] = await client.readContract({
         address: pool,
         abi: poolAbi,
@@ -126,6 +148,7 @@ async function recordUniswap(
       });
       const spot = spotUsdcPerEth(sqrtPriceX96);
 
+      // サイズごとに QuoterV2 で見積もる
       const results = await Promise.all(
         config.recordSizesUsdc.map(async (sizeUsdc) => {
           const measuredAt = new Date().toISOString();
@@ -180,6 +203,12 @@ async function recordUniswap(
   return rows;
 }
 
+/**
+ * ファイルを作って行を追記する。ファイルがなければヘッダーも書く
+ * @param rows 
+ * @param runStarted 
+ * @returns 
+ */
 function appendRows(rows: readonly RecordRow[], runStarted: Date): string {
   mkdirSync(config.dataDir, { recursive: true });
   const file = join(
@@ -192,7 +221,9 @@ function appendRows(rows: readonly RecordRow[], runStarted: Date): string {
   return file;
 }
 
-/** GitHub Actions の画面に結果を出す（ローカルでは何もしない） */
+/** 
+ * GitHub Actions の画面に結果を出す（ローカルでは何もしない）
+ */
 function reportToActions(lines: string[], warnings: string[]) {
   const summaryFile = process.env.GITHUB_STEP_SUMMARY;
   if (summaryFile) appendFileSync(summaryFile, `${lines.join("\n")}\n`);
@@ -201,11 +232,23 @@ function reportToActions(lines: string[], warnings: string[]) {
   }
 }
 
+/**
+ * メイン関数
+ * - Binance の板を取得する
+ * - Uniswap v3（Base）の QuoterV2 で見積もる
+ * - CoinGecko Pro API で ETH の USDC 建て価格を取る（キーがあれば）
+ * - 失敗した理由は行として残す
+ * - data/<UTCの日付>.csv に追記する
+ * - GitHub Actions の画面に結果を出す（ローカルでは何もしない）
+ * - すべて失敗した場合は exit code 1
+ */
 async function main() {
   const runStarted = new Date();
   const ctxBase = { runId: runStarted.toISOString() };
 
   const apiKey = config.coingeckoApiKey;
+
+  // 並列で計測する。失敗しても他の計測は続ける
   const [blockRes, gasRes, binanceRes, coingeckoRes] = await Promise.allSettled(
     [
       client.getBlockNumber(),
@@ -216,6 +259,8 @@ async function main() {
         : fetchCoinGecko(apiKey),
     ],
   );
+
+  // それぞれの結果をまとめる。失敗した場合は undefined にする
   const baseBlock =
     blockRes.status === "fulfilled" ? blockRes.value : undefined;
   const coingecko =

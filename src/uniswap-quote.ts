@@ -14,8 +14,8 @@ import {
 import { base } from "viem/chains";
 import {
   BASE_ADDRESSES,
-  FEE_TIERS,
   factoryAbi,
+  FEE_TIERS,
   poolAbi,
   quoterV2Abi,
   USDC_DECIMALS,
@@ -24,11 +24,13 @@ import {
 import { config } from "./lib/config.js";
 import { diffBps, spotUsdcPerEth } from "./lib/uniswap-math.js";
 
+// Base RPC で public client を作る
 const client = createPublicClient({
   chain: base,
   transport: http(config.baseRpcUrl),
 });
 
+// Uniswap v3 の QuoterV2 で見積もる
 async function quoteTier(fee: number, amountIn: bigint) {
   const pool = await client.readContract({
     address: BASE_ADDRESSES.uniswapV3Factory,
@@ -77,8 +79,19 @@ async function quoteTier(fee: number, amountIn: bigint) {
   } as const;
 }
 
+/**
+ * メイン関数
+ * - Base RPC でブロック番号とガス価格を取得する
+ * - 手数料ティアごとに QuoterV2 で見積もる
+ * - 結果を表形式で表示する
+ * - いちばん多く受け取れる手数料ティアを表示する
+ * - 失敗したティアがあっても他のティアは表示する
+ * - トランザクションは送らない（秘密鍵不要）
+ */
 async function main() {
+  // 見積もる USDC の量を wei 単位に変換する
   const amountIn = parseUnits(String(config.notionalUsdc), USDC_DECIMALS);
+  // Base RPC でブロック番号とガス価格を取得する
   const [blockNumber, gasPrice] = await Promise.all([
     client.getBlockNumber(),
     client.getGasPrice(),

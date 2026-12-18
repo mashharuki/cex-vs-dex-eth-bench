@@ -20,7 +20,11 @@ function toLevels(rows: [string, string][]): Level[] {
   return rows.map(([price, qty]) => [Number(price), Number(qty)] as const);
 }
 
+/**
+ * メイン関数
+ */
 async function main() {
+  // Binance の板を取得する
   const url = new URL("/api/v3/depth", config.binanceBaseUrl);
   url.searchParams.set("symbol", config.binanceSymbol);
   url.searchParams.set("limit", String(config.binanceDepthLimit));
