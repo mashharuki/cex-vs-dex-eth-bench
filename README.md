@@ -110,11 +110,40 @@ pnpm summarize   # data/SUMMARY.md を作る
 ## 開発用コマンド
 
 ```bash
+pnpm build       # src/ を dist/ に JavaScript として出力（ビルドできるかの確認用）
 pnpm typecheck   # 型チェック
 pnpm lint        # Biome で lint と format のチェック
 pnpm format      # Biome で自動修正
 pnpm test        # Vitest（板の計算、価格の換算、ABIのセレクタ）
 ```
+
+## CI
+
+`.github/workflows/ci.yml` が、main へのプッシュとプルリクエストのたびに次のジョブを回します。外部APIへの計測はせず、Secrets も使いません。
+
+| ジョブ                 | 中身                                                                                  |
+| ---------------------- | ------------------------------------------------------------------------------------- |
+| actions.lock の検査    | `gh actions-lock --verify`（ワークフローと lockfile のずれを見る）                    |
+| ビルド                 | `pnpm build`                                                                          |
+| リンター・構文チェック | `biome ci .` と `pnpm typecheck`                                                      |
+| テスト                 | `pnpm test`                                                                           |
+| SCA（Trivy）           | `trivy fs`（依存の脆弱性、秘密情報、設定ミス）。修正版がある HIGH / CRITICAL で失敗   |
+| SAST（Semgrep）        | Semgrep Registry の `p/default`、`p/typescript`、`p/github-actions`。検出があれば失敗 |
+
+Trivy と Semgrep の結果は SARIF として Security タブの Code scanning にも送ります（公開リポジトリなので無料）。
+
+### アクションの固定（workflow lockfile）
+
+ワークフローが使うアクションのコミットは `.github/workflows/actions.lock` に記録し、実行時はそのコミットから取得されます。アクションを足したり上げたりしたときは、同じコミットで lockfile も更新してください。
+
+```bash
+gh extension install github/gh-actions-lock --pin v0.4.0
+gh actions-lock                 # すべてのワークフローを lockfile に登録・更新
+gh actions-lock --verify        # ずれがないかの確認（CI でも実行）
+gh actions-lock --relock        # lockfile を作り直す
+```
+
+アクションの更新は Dependabot（`.github/dependabot.yml`）が PR を出し、そのとき lockfile も一緒に更新されます。
 
 ## わかっている制約と今後
 

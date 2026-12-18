@@ -42,11 +42,11 @@ jobs:
       RECORD_SIZES_USDC: "100,1000,10000"
       DATA_DIR: data
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v6.1.0
 
-      - uses: pnpm/action-setup@v6
+      - uses: pnpm/action-setup@v6.1.1
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v6.5.0
         with:
           node-version: 22
           cache: pnpm

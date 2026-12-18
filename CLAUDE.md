@@ -32,6 +32,7 @@ pnpm binance     # Binance の板から NOTIONAL_USDC 分の成行買いをシ�
 pnpm uniswap     # Base の QuoterV2 で USDC→WETH を手数料ティアごとに見積もり
 pnpm record      # 両方を1回計測して data/<UTCの日付>.csv に追記（GitHub Actions が1時間おきに実行）
 pnpm summarize   # data/*.csv を集計して data/SUMMARY.md に書く
+pnpm build       # src/ を dist/ に出力（ビルド確認用）
 pnpm typecheck   # 型チェック
 pnpm lint        # Biome のチェック
 pnpm format      # Biome で自動修正
@@ -39,6 +40,10 @@ pnpm test        # Vitest
 ```
 
 変更したら、コミット前に `pnpm format && pnpm lint && pnpm typecheck && pnpm test` を通してください。
+
+プルリクエストでは `.github/workflows/ci.yml` がビルド、Biome と型チェック、テスト、Trivy（SCA）、Semgrep（SAST）を回します。CI では外部APIを呼ばず、Secrets も使わない。
+
+ワークフローのアクションは `.github/workflows/actions.lock`（`gh actions-lock`）でコミットを固定している。ワークフローを足したり `uses:` を変えたりしたら、`gh actions-lock` を実行して lockfile も同じコミットに入れる（CI の「actions.lock の検査」が `--verify` で確認する）。
 
 ## ディレクトリ構成
 
