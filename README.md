@@ -53,7 +53,7 @@ QuoterV2 は view 関数ではなく、スワップを実行してから revert 
 
 ### 定期計測（GitHub Actions）
 
-`.github/workflows/record.yml` が10分おきに `pnpm record` と `pnpm summarize` を実行し、結果を `measurements` ブランチに保存します。手元の PC を起動しておく必要はありません。
+`.github/workflows/record.yml` が1時間おきに `pnpm record` と `pnpm summarize` を実行し、結果を `measurements` ブランチに保存します。手元の PC を起動しておく必要はありません。
 
 - 1回の計測で、Binance は 100 / 1,000 / 10,000 USDC の3サイズ、Uniswap は4つの手数料ティア × 3サイズを記録します。
 - CSV は UTC の日付ごとのファイル（`2026-12-18.csv` など）です。集計は `SUMMARY.md` に出ます。

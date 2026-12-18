@@ -30,7 +30,7 @@ Qiita「botter/AI投資 Advent Calendar 2026」（12/25 公開）の記事「ス
 pnpm install
 pnpm binance     # Binance の板から NOTIONAL_USDC 分の成行買いをシミュレーション
 pnpm uniswap     # Base の QuoterV2 で USDC→WETH を手数料ティアごとに見積もり
-pnpm record      # 両方を1回計測して data/<UTCの日付>.csv に追記（GitHub Actions が10分おきに実行）
+pnpm record      # 両方を1回計測して data/<UTCの日付>.csv に追記（GitHub Actions が1時間おきに実行）
 pnpm summarize   # data/*.csv を集計して data/SUMMARY.md に書く
 pnpm typecheck   # 型チェック
 pnpm lint        # Biome のチェック
@@ -73,7 +73,7 @@ test/                 純粋関数と ABI のテスト
 ## 計測データの扱い
 
 - 記録の出力は `data/` に置く。main では `data/` をコミットしない（`.gitignore` 済み）。
-- 定期計測は `.github/workflows/record.yml`（10分おき）が回し、CSV と SUMMARY.md を `measurements` ブランチ（main と履歴を共有しない orphan ブランチ）に積む。手元で集計するときは `git worktree add data measurements` で取り出す。
+- 定期計測は `.github/workflows/record.yml`（1時間おき）が回し、CSV と SUMMARY.md を `measurements` ブランチ（main と履歴を共有しない orphan ブランチ）に積む。手元で集計するときは `git worktree add data measurements` で取り出す。
 - 1回の計測は Base のブロック番号を1つ決めて、その回の Uniswap の読み取りはすべてそのブロックに固定する。
 - 失敗した取得も `status=error` の行として残す（欠測の理由を記事で説明できるようにするため）。
 - 1行ごとに取得時刻（UTC、ISO 8601）、ブロック番号、サイズ（100 / 1,000 / 10,000 USDC）、応答時間を必ず入れる。あとから時間帯やサイズで比べられるようにするため。
@@ -88,7 +88,7 @@ test/                 純粋関数と ABI のテスト
 
 ## 今後の予定
 
-1. ~~定期記録（3サイズ、CSV）~~ GitHub Actions で10分おきに実施中
+1. ~~定期記録（3サイズ、CSV）~~ GitHub Actions で1時間おきに実施中
 2. Binance Spot Testnet での成行注文と応答時間の計測
 3. anvil で Base をフォークし、SwapRouter02 での swap と、`amountOutMinimum` を厳しくした意図的な revert
 
