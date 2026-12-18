@@ -30,6 +30,9 @@ Qiita「botter/AI投資 Advent Calendar 2026」（12/25 公開）の記事「ス
 pnpm install
 pnpm binance     # Binance の板から NOTIONAL_USDC 分の成行買いをシミュレーション
 pnpm uniswap     # Base の QuoterV2 で USDC→WETH を手数料ティアごとに見積もり
+pnpm record      # 両方を1回計測して data/<UTCの日付>.csv に追記（GitHub Actions が1時間おきに実行）
+pnpm summarize   # data/*.csv を集計して data/SUMMARY.md に書く
+pnpm build       # src/ を dist/ に出力（ビルド確認用）
 pnpm typecheck   # 型チェック
 pnpm lint        # Biome のチェック
 pnpm format      # Biome で自動修正
@@ -38,14 +41,22 @@ pnpm test        # Vitest
 
 変更したら、コミット前に `pnpm format && pnpm lint && pnpm typecheck && pnpm test` を通してください。
 
+プルリクエストでは `.github/workflows/ci.yml` がビルド、Biome と型チェック、テスト、Trivy（SCA）、Semgrep（SAST）を回します。CI では外部APIを呼ばず、Secrets も使わない。
+
+ワークフローのアクションは `.github/workflows/actions.lock`（`gh actions-lock`）でコミットを固定している。ワークフローを足したり `uses:` を変えたりしたら、`gh actions-lock` を実行して lockfile も同じコミットに入れる（CI の「actions.lock の検査」が `--verify` で確認する）。
+
 ## ディレクトリ構成
 
 ```
 src/
   binance-depth.ts    Binance の板を1回取って成行買いをシミュレーション
   uniswap-quote.ts    Uniswap v3 の見積もりとガス代を1回取る
+  record.ts           両方を1回計測して CSV に追記（定期実行用）
+  summarize.ts        CSV を集計して SUMMARY.md を書く
   lib/
     config.ts         環境変数の読み込みと既定値
+    record-rows.ts    CSV の列と1行の組み立て（純粋関数）
+    summary.ts        集計（純粋関数）
     orderbook.ts      板を上から食べる計算とテイカー手数料（純粋関数）
     uniswap-math.ts   sqrtPriceX96 から価格への換算など（純粋関数）
     base.ts           Base 本番のアドレスと ABI
@@ -61,11 +72,15 @@ test/                 純粋関数と ABI のテスト
   - Uniswap v3: https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments
   - USDC: https://developers.circle.com/stablecoins/usdc-contract-addresses
 - Binance の市場データは `https://data-api.binance.vision`（APIキー不要の市場データ専用URL）を使う。
+- CoinGecko は Pro API（`https://pro-api.coingecko.com/api/v3`、ヘッダー `x-cg-pro-api-key`）の `/simple/price` を基準価格として使う。キーは `COINGECKO_API_KEY`（GitHub では Secret）で渡し、未設定や失敗でも他の計測は止めない。
 - ライブラリやAPIの使い方は、書く前に公式ドキュメントで現行の書き方を確認する。
 
 ## 計測データの扱い
 
-- 記録ループの出力は `data/` に置き、コミットしない（`.gitignore` 済み）。記事に使う集計結果だけを別途残す。
+- 記録の出力は `data/` に置く。main では `data/` をコミットしない（`.gitignore` 済み）。
+- 定期計測は `.github/workflows/record.yml`（1時間おき）が回し、CSV と SUMMARY.md を `measurements` ブランチ（main と履歴を共有しない orphan ブランチ）に積む。手元で集計するときは `git worktree add data measurements` で取り出す。
+- 1回の計測は Base のブロック番号を1つ決めて、その回の Uniswap の読み取りはすべてそのブロックに固定する。
+- 失敗した取得も `status=error` の行として残す（欠測の理由を記事で説明できるようにするため）。
 - 1行ごとに取得時刻（UTC、ISO 8601）、ブロック番号、サイズ（100 / 1,000 / 10,000 USDC）、応答時間を必ず入れる。あとから時間帯やサイズで比べられるようにするため。
 - 数値は計測した時点の値です。記事では期間と条件を明記し、手数料率やガス代は変わることを断る。
 
@@ -78,7 +93,7 @@ test/                 純粋関数と ABI のテスト
 
 ## 今後の予定
 
-1. 1分おきの記録ループ（3サイズ、CSV か SQLite）
+1. ~~定期記録（3サイズ、CSV）~~ GitHub Actions で1時間おきに実施中
 2. Binance Spot Testnet での成行注文と応答時間の計測
 3. anvil で Base をフォークし、SwapRouter02 での swap と、`amountOutMinimum` を厳しくした意図的な revert
 

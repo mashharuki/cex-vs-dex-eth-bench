@@ -1,3 +1,5 @@
+import { BASE_ADDRESSES, USDC_DECIMALS, WETH_DECIMALS } from "./base.js";
+
 const Q96 = 2n ** 96n;
 
 /**
@@ -21,4 +23,13 @@ export function diffBps(
   referencePrice: number,
 ): number {
   return ((effectivePrice - referencePrice) / referencePrice) * 10_000;
+}
+
+/** プールの現在価格（USDC/ETH）。プールの token0/token1 の並びはアドレス順で決まる */
+export function spotUsdcPerEth(sqrtPriceX96: bigint): number {
+  const wethIsToken0 =
+    BigInt(BASE_ADDRESSES.weth) < BigInt(BASE_ADDRESSES.usdc);
+  return wethIsToken0
+    ? priceToken1PerToken0(sqrtPriceX96, WETH_DECIMALS, USDC_DECIMALS)
+    : 1 / priceToken1PerToken0(sqrtPriceX96, USDC_DECIMALS, WETH_DECIMALS);
 }

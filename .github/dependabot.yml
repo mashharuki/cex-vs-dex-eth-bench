@@ -1,0 +1,11 @@
+# GitHub Actions のアクションの更新 PR を Dependabot に出してもらう。
+# actions.lock に載っているワークフローは、更新 PR の中で lockfile も一緒に書き換えられる。
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: daily
+    # 公開直後のバージョンは乗っ取りや不具合の可能性があるので、7日待ってから提案してもらう
+    cooldown:
+      default-days: 7
