@@ -7,9 +7,9 @@ if (existsSync(".env")) {
 
 /**
  * 環境変数から数値を読み込む
- * @param name 
- * @param fallback 
- * @returns 
+ * @param name
+ * @param fallback
+ * @returns
  */
 function readNumber(name: string, fallback: number): number {
   const raw = process.env[name];
@@ -23,9 +23,9 @@ function readNumber(name: string, fallback: number): number {
 
 /**
  * 環境変数から数値のリストを読み込む
- * @param name 
- * @param fallback 
- * @returns 
+ * @param name
+ * @param fallback
+ * @returns
  */
 function readNumberList(name: string, fallback: number[]): number[] {
   const raw = process.env[name];

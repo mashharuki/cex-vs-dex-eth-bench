@@ -18,8 +18,8 @@ import {
 import { base } from "viem/chains";
 import {
   BASE_ADDRESSES,
-  factoryAbi,
   FEE_TIERS,
+  factoryAbi,
   poolAbi,
   quoterV2Abi,
   USDC_DECIMALS,
@@ -28,8 +28,8 @@ import {
 import { config } from "./lib/config.js";
 import type { Level } from "./lib/orderbook.js";
 import {
-  binanceRows,
   type BinanceSnapshot,
+  binanceRows,
   type CoinGeckoPrice,
   csvHeader,
   errorMessage,
@@ -53,7 +53,7 @@ const toLevels = (rows: [string, string][]): Level[] =>
 
 /**
  * Binance の板を取得する
- * @returns 
+ * @returns
  */
 async function fetchBinance(): Promise<BinanceSnapshot> {
   const url = new URL("/api/v3/depth", config.binanceBaseUrl);
@@ -78,7 +78,7 @@ async function fetchBinance(): Promise<BinanceSnapshot> {
   };
 }
 
-/** 
+/**
  * CoinGecko Pro API の /simple/price で ETH と USDC の USD 価格を取る。
  * キーはヘッダーで送り、ログには出さない
  * @param apiKey
@@ -112,11 +112,11 @@ const client = createPublicClient({
 
 /**
  * Uniswap の板を記録する
- * @param ctx 
- * @param blockNumber 
- * @param gasPrice 
- * @param binanceMid 
- * @returns 
+ * @param ctx
+ * @param blockNumber
+ * @param gasPrice
+ * @param binanceMid
+ * @returns
  */
 async function recordUniswap(
   ctx: RunContext,
@@ -205,9 +205,9 @@ async function recordUniswap(
 
 /**
  * ファイルを作って行を追記する。ファイルがなければヘッダーも書く
- * @param rows 
- * @param runStarted 
- * @returns 
+ * @param rows
+ * @param runStarted
+ * @returns
  */
 function appendRows(rows: readonly RecordRow[], runStarted: Date): string {
   mkdirSync(config.dataDir, { recursive: true });
@@ -221,7 +221,7 @@ function appendRows(rows: readonly RecordRow[], runStarted: Date): string {
   return file;
 }
 
-/** 
+/**
  * GitHub Actions の画面に結果を出す（ローカルでは何もしない）
  */
 function reportToActions(lines: string[], warnings: string[]) {
