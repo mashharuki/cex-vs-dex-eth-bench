@@ -14,8 +14,8 @@ import {
 import { base } from "viem/chains";
 import {
   BASE_ADDRESSES,
-  factoryAbi,
   FEE_TIERS,
+  factoryAbi,
   poolAbi,
   quoterV2Abi,
   USDC_DECIMALS,

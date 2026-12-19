@@ -17,9 +17,9 @@ export function priceToken1PerToken0(
   return ratio * ratio * 10 ** (decimals0 - decimals1);
 }
 
-/** 
- * 実効価格が基準価格から何 bps 不利か 
-*/
+/**
+ * 実効価格が基準価格から何 bps 不利か
+ */
 export function diffBps(
   effectivePrice: number,
   referencePrice: number,
@@ -27,7 +27,7 @@ export function diffBps(
   return ((effectivePrice - referencePrice) / referencePrice) * 10_000;
 }
 
-/** 
+/**
  * プールの現在価格（USDC/ETH）。
  * プールの token0/token1 の並びはアドレス順で決まる
  */
