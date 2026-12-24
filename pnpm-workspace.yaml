@@ -1,2 +1,10 @@
 packages:
   - "packages/*"
+
+# 依存の取得に関する安全策（pnpm 10.26 以上）。
+# 公開から7日たっていないバージョンは入れない（Dependabot の cooldown と同じ日数）
+minimumReleaseAge: 10080
+# 以前のバージョンより公開元の信頼度が下がったパッケージは入れない
+trustPolicy: no-downgrade
+# 依存の依存が、git や URL から直接取得するのを禁止する
+blockExoticSubdeps: true
