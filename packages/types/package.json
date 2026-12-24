@@ -1,0 +1,10 @@
+{
+  "name": "@repo/types",
+  "version": "0.1.0",
+  "private": true,
+  "description": "schemas/ の JSON Schema から生成した型",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

@@ -1,0 +1,77 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Trial",
+  "description": "戦略を1回試した記録。発注を伴う mode はまだ持たない。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "trial_id",
+    "strategy_id",
+    "mode",
+    "started_at",
+    "finished_at",
+    "metrics",
+    "score",
+    "decision"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "trial_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "strategy_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "mode": { "enum": ["read_only", "backtest", "paper"] },
+    "started_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"
+    },
+    "finished_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"
+    },
+    "metrics": {
+      "type": "object",
+      "description": "計測値。取れなかった値は null。",
+      "additionalProperties": { "type": ["number", "null"] }
+    },
+    "score": {
+      "description": "人が決めた採点ルールの結果。未採点は null。",
+      "oneOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["rule_id", "value"],
+          "properties": {
+            "rule_id": { "type": "string", "minLength": 1 },
+            "value": { "type": "number" }
+          }
+        }
+      ]
+    },
+    "decision": {
+      "description": "発注してよいかの人の判断。",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": { "status": { "const": "pending" } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status", "decided_by", "decided_at"],
+          "properties": {
+            "status": { "enum": ["approved", "rejected"] },
+            "decided_by": { "type": "string", "minLength": 1 },
+            "decided_at": {
+              "type": "string",
+              "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"
+            },
+            "reason": { "type": "string" }
+          }
+        }
+      ]
+    }
+  }
+}
