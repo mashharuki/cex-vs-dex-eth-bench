@@ -1,0 +1,8 @@
+### 計測 2026-01-02T03:04:05.678Z（Base block 19088743）
+
+| 取引所 | 成功 | 失敗 | 失敗の理由（先頭） |
+| --- | ---: | ---: | --- |
+| binance | 0 | 1 | HTTP 451 {"code":0,"msg":"restricted, region"} |
+| uniswap_v3_base | 6 | 3 | The contract function "quoteExactInputSingle" reverted with the following reason: |
+| coingecko | 0 | 1 | HTTP 401 {"error":"invalid key"} |
+11 行を data/2026-01-02.csv に追記しました。
