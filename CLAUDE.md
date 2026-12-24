@@ -22,7 +22,7 @@ Qiita「botter/AI投資 Advent Calendar 2026」（12/25 公開）の記事「ス
 
 - Node.js 22 以上、pnpm 10、TypeScript（strict、ESM、`module: NodeNext`）
 - viem（チェーンとのやりとり）、tsx（スクリプト実行）、Biome（lint と format）、Vitest（テスト）
-- `.env` は `process.loadEnvFile` で読み込む（dotenv は入れない）。設定は `packages/bench/src/lib/config.ts` に集める。
+- `.env` は `process.loadEnvFile` で読み込む（dotenv は入れない）。計測の設定は `packages/bench/src/lib/config.ts` に集める。
 
 ## コマンド
 
@@ -32,7 +32,9 @@ pnpm binance     # Binance の板から NOTIONAL_USDC 分の成行買いをシ�
 pnpm uniswap     # Base の QuoterV2 で USDC→WETH を手数料ティアごとに見積もり
 pnpm record      # 両方を1回計測して data/<UTCの日付>.csv に追記（GitHub Actions が1時間おきに実行）
 pnpm summarize   # data/*.csv を集計して data/SUMMARY.md に書く
-pnpm build       # packages/*/src を dist/ に出力（ビルド確認用）
+pnpm bot         # 読み取り専用の bot で価格を1回表示
+pnpm types       # schemas/ から packages/types を生成
+pnpm build       # packages/*/src と apps/*/src を dist/ に出力（ビルド確認用）
 pnpm typecheck   # 型チェック
 pnpm lint        # Biome のチェック
 pnpm format      # Biome で自動修正
@@ -60,17 +62,28 @@ packages/bench/src/
     record-rows.ts    CSV の列と1行の組み立て（純粋関数）
     summary.ts        集計（純粋関数）
     orderbook.ts      板を上から食べる計算とテイカー手数料（純粋関数）
-    uniswap-math.ts   sqrtPriceX96 から価格への換算など（純粋関数）
-    base.ts           Base 本番のアドレスと ABI
-packages/bench/test/  純粋関数と ABI のテスト
+    uniswap-math.ts   基準価格との差（bps）の計算（純粋関数）
+packages/bench/test/  純粋関数のテストと、スクリプトの出力を固定するテスト
+packages/feeds/src/
+  binance.ts          Binance の板の取得
+  coingecko.ts        CoinGecko の価格の取得
+  uniswap/            Base 本番のアドレスと ABI、価格の換算、見積もりの読み取り
+packages/guard/       発注ガードとキルスイッチのインターフェースと契約テスト（実装はまだない）
+packages/types/       schemas/ から生成した型（手で直さない）
+apps/bot/             読み取り専用の bot
+schemas/              戦略ファイルと試行記録の JSON Schema
+config/               goal.yaml と limits.yaml の雛形
+research/             schemas/ で記録を検査する Python（uv workspace）
 ```
 
-- 計算は `packages/bench/src/lib/` の純粋関数に分けて、ネットワークなしでテストできるようにする。
-- スクリプト（`packages/bench/src/*.ts`）はデータの取得と表示だけを受け持つ。
+- 計算は純粋関数に分けて、ネットワークなしでテストできるようにする。
+- `packages/bench/src/*.ts` はデータの取得の呼び出しと表示だけを受け持つ。
+- 取得は `packages/feeds` に置く。feeds は環境変数を読まず、引数で受け取る。
+- `config/` の値と採点ルールは人が決める。Claude は数値を入れない。
 
 ## アドレスと外部API
 
-- アドレスは `packages/bench/src/lib/base.ts` にまとめ、確認元のURLと確認日をコメントに残す。新しく足すときも公式ドキュメントで確認してから書く（記憶や検索結果の要約から書かない）。
+- アドレスは `packages/feeds/src/uniswap/base.ts` にまとめ、確認元のURLと確認日をコメントに残す。新しく足すときも公式ドキュメントで確認してから書く（記憶や検索結果の要約から書かない）。
   - Uniswap v3: https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments
   - USDC: https://developers.circle.com/stablecoins/usdc-contract-addresses
 - Binance の市場データは `https://data-api.binance.vision`（APIキー不要の市場データ専用URL）を使う。
