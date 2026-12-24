@@ -44,7 +44,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      # src/ を dist/ に JavaScript として出力できるかを確かめる
+      # packages/*/src を dist/ に JavaScript として出力できるかを確かめる
       - run: pnpm build
 
   lint:

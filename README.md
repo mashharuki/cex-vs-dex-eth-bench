@@ -8,6 +8,14 @@ Qiita「botter/AI投資 Advent Calendar 2026」の記事のために作ってい
 - 秘密鍵、APIキー、実資金は使いません。
 - 数字は取得した時点の値です。投資助言ではありません。
 
+## 構成
+
+pnpm workspace のモノレポです。コマンドはリポジトリのルートで実行します（`.env` と `data/` もルートに置きます）。
+
+| 場所 | 中身 |
+| --- | --- |
+| `packages/bench/` | 計測コードとテスト |
+
 ## 必要なもの
 
 - Node.js 22 以上
@@ -110,7 +118,7 @@ pnpm summarize   # data/SUMMARY.md を作る
 ## 開発用コマンド
 
 ```bash
-pnpm build       # src/ を dist/ に JavaScript として出力（ビルドできるかの確認用）
+pnpm build       # packages/*/src を dist/ に JavaScript として出力（ビルドできるかの確認用）
 pnpm typecheck   # 型チェック
 pnpm lint        # Biome で lint と format のチェック
 pnpm format      # Biome で自動修正
