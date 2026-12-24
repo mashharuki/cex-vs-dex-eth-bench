@@ -4,79 +4,30 @@
  * eth_call による読み取りだけで、トランザクションは送らない（秘密鍵不要）。
  */
 import {
-  createPublicClient,
-  formatEther,
-  formatUnits,
-  http,
-  parseUnits,
-  zeroAddress,
-} from "viem";
-import { base } from "viem/chains";
-import {
-  BASE_ADDRESSES,
+  createBaseClient,
   FEE_TIERS,
-  factoryAbi,
-  poolAbi,
-  quoterV2Abi,
+  getPool,
+  quoteUsdcToWeth,
+  readSpot,
   USDC_DECIMALS,
   WETH_DECIMALS,
-} from "./lib/base.js";
+} from "@repo/feeds";
+import { formatEther, formatUnits, parseUnits } from "viem";
 import { config } from "./lib/config.js";
-import { diffBps, spotUsdcPerEth } from "./lib/uniswap-math.js";
+import { diffBps } from "./lib/uniswap-math.js";
 
 // Base RPC で public client を作る
-const client = createPublicClient({
-  chain: base,
-  transport: http(config.baseRpcUrl),
-});
+const client = createBaseClient(config.baseRpcUrl);
 
 // Uniswap v3 の QuoterV2 で見積もる
 async function quoteTier(fee: number, amountIn: bigint) {
-  const pool = await client.readContract({
-    address: BASE_ADDRESSES.uniswapV3Factory,
-    abi: factoryAbi,
-    functionName: "getPool",
-    args: [BASE_ADDRESSES.usdc, BASE_ADDRESSES.weth, fee],
-  });
-  if (pool === zeroAddress) {
+  const pool = await getPool(client, fee);
+  if (pool === undefined) {
     return { fee, pool: undefined } as const;
   }
-
-  const [sqrtPriceX96] = await client.readContract({
-    address: pool,
-    abi: poolAbi,
-    functionName: "slot0",
-  });
-
-  // QuoterV2 は「実行してから revert する」作りで view ではないため、
-  // readContract ではなく simulateContract（中身は eth_call）で戻り値を受け取る
-  const startedAt = performance.now();
-  const { result } = await client.simulateContract({
-    address: BASE_ADDRESSES.quoterV2,
-    abi: quoterV2Abi,
-    functionName: "quoteExactInputSingle",
-    args: [
-      {
-        tokenIn: BASE_ADDRESSES.usdc,
-        tokenOut: BASE_ADDRESSES.weth,
-        amountIn,
-        fee,
-        sqrtPriceLimitX96: 0n,
-      },
-    ],
-  });
-  const latencyMs = performance.now() - startedAt;
-  const [amountOut, , initializedTicksCrossed, gasEstimate] = result;
-
-  return {
-    fee,
-    pool,
-    spot: spotUsdcPerEth(sqrtPriceX96),
-    amountOut,
-    initializedTicksCrossed,
-    gasEstimate,
-    latencyMs,
-  } as const;
+  const spot = await readSpot(client, pool);
+  const quote = await quoteUsdcToWeth(client, fee, amountIn);
+  return { fee, pool, spot, ...quote } as const;
 }
 
 /**

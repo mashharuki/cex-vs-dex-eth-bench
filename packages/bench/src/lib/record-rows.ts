@@ -2,7 +2,8 @@
  * 定期記録（pnpm record）で CSV に書く1行の形と、その組み立て。
  * ネットワークなしでテストできるよう、取得済みの値だけを受け取る純粋関数にしている。
  */
-import { applyTakerFee, type Level, simulateMarketBuy } from "./orderbook.js";
+import type { BinanceSnapshot, CoinGeckoPrice } from "@repo/feeds";
+import { applyTakerFee, simulateMarketBuy } from "./orderbook.js";
 import { diffBps } from "./uniswap-math.js";
 
 export type Venue = "binance" | "uniswap_v3_base" | "coingecko";
@@ -54,37 +55,6 @@ export type RunContext = {
   coingecko?: CoinGeckoPrice | undefined;
 };
 
-export type CoinGeckoPrice = {
-  /** ETH の USDC 建て価格（ETH/USD ÷ USDC/USD） */
-  ethUsdc: number;
-  /** CoinGecko 側で ETH の価格が更新された時刻（ISO 8601） */
-  updatedAt: string | undefined;
-};
-
-/** /simple/price の応答（ids=ethereum,usd-coin、vs_currencies=usd）から ETH の USDC 建て価格を出す */
-export function parseCoinGeckoPrice(body: unknown): CoinGeckoPrice {
-  const data = body as Record<
-    string,
-    { usd?: number; last_updated_at?: number } | undefined
-  >;
-  const ethUsd = data.ethereum?.usd;
-  const usdcUsd = data["usd-coin"]?.usd;
-  if (typeof ethUsd !== "number" || !(ethUsd > 0)) {
-    throw new Error("CoinGecko の応答に ethereum.usd がありません");
-  }
-  if (typeof usdcUsd !== "number" || !(usdcUsd > 0)) {
-    throw new Error("CoinGecko の応答に usd-coin.usd がありません");
-  }
-  const updated = data.ethereum?.last_updated_at;
-  return {
-    ethUsdc: ethUsd / usdcUsd,
-    updatedAt:
-      typeof updated === "number"
-        ? new Date(updated * 1000).toISOString()
-        : undefined,
-  };
-}
-
 /** CoinGecko の列（同じ回のどの行にも同じ基準価格を入れ、その価格との差を出す） */
 function coingeckoColumns(
   ctx: RunContext,
@@ -106,14 +76,6 @@ function coingeckoColumns(
         : diffBps(allInPrice, cg.ethUsdc).toFixed(3),
   };
 }
-
-export type BinanceSnapshot = {
-  lastUpdateId: number;
-  measuredAt: string;
-  latencyMs: number;
-  asks: readonly Level[];
-  bids: readonly Level[];
-};
 
 /** Binance の板1回分から、サイズごとの行を作る */
 export function binanceRows(

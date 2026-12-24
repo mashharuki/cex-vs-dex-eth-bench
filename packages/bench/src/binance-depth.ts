@@ -3,46 +3,34 @@
  * NOTIONAL_USDC 分を成行で買った場合の平均約定価格とスリッページを表示する。
  * APIキー不要・発注なし。
  */
-import { config } from "./lib/config.js";
+
 import {
-  applyTakerFee,
-  type Level,
-  simulateMarketBuy,
-} from "./lib/orderbook.js";
-
-type DepthResponse = {
-  lastUpdateId: number;
-  bids: [string, string][];
-  asks: [string, string][];
-};
-
-function toLevels(rows: [string, string][]): Level[] {
-  return rows.map(([price, qty]) => [Number(price), Number(qty)] as const);
-}
+  type BinanceSnapshot,
+  FeedHttpError,
+  fetchBinanceDepth,
+} from "@repo/feeds";
+import { config } from "./lib/config.js";
+import { applyTakerFee, simulateMarketBuy } from "./lib/orderbook.js";
 
 /**
  * メイン関数
  */
 async function main() {
   // Binance の板を取得する
-  const url = new URL("/api/v3/depth", config.binanceBaseUrl);
-  url.searchParams.set("symbol", config.binanceSymbol);
-  url.searchParams.set("limit", String(config.binanceDepthLimit));
-
-  const startedAt = performance.now();
-  const res = await fetch(url);
-  const body = await res.text();
-  const latencyMs = performance.now() - startedAt;
-
-  if (!res.ok) {
+  let snapshot: BinanceSnapshot;
+  try {
+    snapshot = await fetchBinanceDepth({
+      baseUrl: config.binanceBaseUrl,
+      symbol: config.binanceSymbol,
+      limit: config.binanceDepthLimit,
+    });
+  } catch (error: unknown) {
+    if (!(error instanceof FeedHttpError)) throw error;
     throw new Error(
-      `Binance depth の取得に失敗しました: HTTP ${res.status} ${body}`,
+      `Binance depth の取得に失敗しました: HTTP ${error.status} ${error.body}`,
     );
   }
-
-  const depth = JSON.parse(body) as DepthResponse;
-  const asks = toLevels(depth.asks);
-  const bids = toLevels(depth.bids);
+  const { asks, bids, latencyMs, lastUpdateId } = snapshot;
   const bestBid = bids[0]?.[0];
 
   const buy = simulateMarketBuy(asks, config.notionalUsdc);
@@ -51,7 +39,7 @@ async function main() {
   const mid = bestBid === undefined ? undefined : (bestBid + buy.bestAsk) / 2;
 
   console.log(
-    `Binance ${config.binanceSymbol} 板（lastUpdateId ${depth.lastUpdateId}）`,
+    `Binance ${config.binanceSymbol} 板（lastUpdateId ${lastUpdateId}）`,
   );
   console.table({
     取得時刻: new Date().toISOString(),
