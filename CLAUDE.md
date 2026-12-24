@@ -22,7 +22,7 @@ Qiita「botter/AI投資 Advent Calendar 2026」（12/25 公開）の記事「ス
 
 - Node.js 22 以上、pnpm 10、TypeScript（strict、ESM、`module: NodeNext`）
 - viem（チェーンとのやりとり）、tsx（スクリプト実行）、Biome（lint と format）、Vitest（テスト）
-- `.env` は `process.loadEnvFile` で読み込む（dotenv は入れない）。設定は `src/lib/config.ts` に集める。
+- `.env` は `process.loadEnvFile` で読み込む（dotenv は入れない）。設定は `packages/bench/src/lib/config.ts` に集める。
 
 ## コマンド
 
@@ -32,7 +32,7 @@ pnpm binance     # Binance の板から NOTIONAL_USDC 分の成行買いをシ�
 pnpm uniswap     # Base の QuoterV2 で USDC→WETH を手数料ティアごとに見積もり
 pnpm record      # 両方を1回計測して data/<UTCの日付>.csv に追記（GitHub Actions が1時間おきに実行）
 pnpm summarize   # data/*.csv を集計して data/SUMMARY.md に書く
-pnpm build       # src/ を dist/ に出力（ビルド確認用）
+pnpm build       # packages/*/src を dist/ に出力（ビルド確認用）
 pnpm typecheck   # 型チェック
 pnpm lint        # Biome のチェック
 pnpm format      # Biome で自動修正
@@ -47,8 +47,10 @@ pnpm test        # Vitest
 
 ## ディレクトリ構成
 
+pnpm workspace のモノレポ。コマンドはルートで実行する（`.env` と `data/` はルートから読み書きする）。
+
 ```
-src/
+packages/bench/src/
   binance-depth.ts    Binance の板を1回取って成行買いをシミュレーション
   uniswap-quote.ts    Uniswap v3 の見積もりとガス代を1回取る
   record.ts           両方を1回計測して CSV に追記（定期実行用）
@@ -60,15 +62,15 @@ src/
     orderbook.ts      板を上から食べる計算とテイカー手数料（純粋関数）
     uniswap-math.ts   sqrtPriceX96 から価格への換算など（純粋関数）
     base.ts           Base 本番のアドレスと ABI
-test/                 純粋関数と ABI のテスト
+packages/bench/test/  純粋関数と ABI のテスト
 ```
 
-- 計算は `src/lib/` の純粋関数に分けて、ネットワークなしでテストできるようにする。
-- スクリプト（`src/*.ts`）はデータの取得と表示だけを受け持つ。
+- 計算は `packages/bench/src/lib/` の純粋関数に分けて、ネットワークなしでテストできるようにする。
+- スクリプト（`packages/bench/src/*.ts`）はデータの取得と表示だけを受け持つ。
 
 ## アドレスと外部API
 
-- アドレスは `src/lib/base.ts` にまとめ、確認元のURLと確認日をコメントに残す。新しく足すときも公式ドキュメントで確認してから書く（記憶や検索結果の要約から書かない）。
+- アドレスは `packages/bench/src/lib/base.ts` にまとめ、確認元のURLと確認日をコメントに残す。新しく足すときも公式ドキュメントで確認してから書く（記憶や検索結果の要約から書かない）。
   - Uniswap v3: https://developers.uniswap.org/docs/protocols/v3/deployments/v3-base-deployments
   - USDC: https://developers.circle.com/stablecoins/usdc-contract-addresses
 - Binance の市場データは `https://data-api.binance.vision`（APIキー不要の市場データ専用URL）を使う。

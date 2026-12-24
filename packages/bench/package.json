@@ -1,0 +1,10 @@
+{
+  "name": "@repo/bench",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Binance の板と Base の Uniswap v3 の見積もりを比べる計測コード。実行はルートの pnpm スクリプトから行う",
+  "type": "module",
+  "dependencies": {
+    "viem": "^2.58.13"
+  }
+}

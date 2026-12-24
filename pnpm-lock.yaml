@@ -7,10 +7,6 @@ settings:
 importers:
 
   .:
-    dependencies:
-      viem:
-        specifier: ^2.58.13
-        version: 2.58.13(typescript@7.0.2)
     devDependencies:
       '@biomejs/biome':
         specifier: ^2.6.11
@@ -27,6 +23,12 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@26.6.12)(vite@8.4.4(@types/node@26.6.12)(esbuild@0.28.2)(tsx@4.23.16))
+
+  packages/bench:
+    dependencies:
+      viem:
+        specifier: ^2.58.13
+        version: 2.58.13(typescript@7.0.2)
 
 packages:
 

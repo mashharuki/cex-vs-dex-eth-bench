@@ -13,8 +13,9 @@ on:
   # プルリクエストでは1回だけ計測して、ランナーから API に届くかを確かめる（データは保存しない）
   pull_request:
     paths:
-      - "src/**"
+      - "packages/**"
       - "package.json"
+      - "pnpm-workspace.yaml"
       - "pnpm-lock.yaml"
       - ".github/workflows/record.yml"
 
