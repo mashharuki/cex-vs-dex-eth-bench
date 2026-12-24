@@ -3,6 +3,7 @@
  * `tsx --import` で計測スクリプトの前に読み込むと、何回動かしても同じ出力になる。
  * FAKE_NETWORK=degraded のときは、失敗の経路（HTTP エラーと revert）も通す。
  */
+import { appendFileSync } from "node:fs";
 import {
   decodeFunctionData,
   encodeFunctionResult,
@@ -64,6 +65,12 @@ function ethCall(data: `0x${string}`) {
   });
 }
 
+// テストが呼び出しの種類を確かめられるように、要求を1行ずつ残す
+const logRequest = (line: string) => {
+  const file = process.env.FAKE_REQUEST_LOG;
+  if (file) appendFileSync(file, `${line}\n`);
+};
+
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), {
     status,
@@ -73,6 +80,7 @@ const json = (body: unknown, status = 200) =>
 globalThis.fetch = async (input, init) => {
   const url = new URL(input instanceof Request ? input.url : String(input));
   if (url.pathname === "/api/v3/depth") {
+    logRequest(`${init?.method ?? "GET"} ${url.pathname}`);
     if (degraded) return json({ code: 0, msg: "restricted, region" }, 451);
     return json({
       lastUpdateId: 42,
@@ -97,6 +105,7 @@ globalThis.fetch = async (input, init) => {
     method: string;
     params?: [{ data: `0x${string}` }];
   };
+  logRequest(rpc.method);
   const reply = (result: unknown) =>
     json({ jsonrpc: "2.0", id: rpc.id, result });
   if (rpc.method === "eth_blockNumber") return reply("0x1234567");

@@ -17,7 +17,8 @@
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "vitest run",
-    "types": "tsx packages/types/scripts/generate.ts"
+    "types": "tsx packages/types/scripts/generate.ts",
+    "bot": "tsx apps/bot/src/main.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "^2.6.11",

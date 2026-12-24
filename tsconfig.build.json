@@ -5,5 +5,5 @@
     "outDir": "dist",
     "rootDir": "."
   },
-  "include": ["packages/*/src"]
+  "include": ["packages/*/src", "apps/*/src"]
 }

@@ -1,5 +1,6 @@
 packages:
   - "packages/*"
+  - "apps/*"
 
 # 依存の取得に関する安全策（pnpm 10.26 以上）。
 # 公開から7日たっていないバージョンは入れない（Dependabot の cooldown と同じ日数）

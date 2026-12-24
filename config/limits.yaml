@@ -1,0 +1,8 @@
+# 発注の上限。値は人が決める。
+# 1つでも空欄なら、発注ガードは拒否する（packages/guard の Limits に対応）。
+# まだどのコードも読み込まない（第2段階で読み込む）。
+
+max_order_notional_usdc: # 1回の注文の上限（USDC）
+max_daily_notional_usdc: # 1日の合計の上限（USDC）
+allowed_venues: # 発注してよい取引所の一覧
+allowed_symbols: # 発注してよい銘柄の一覧
