@@ -9,106 +9,45 @@
 import { appendFileSync, existsSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 import {
-  createPublicClient,
-  formatUnits,
-  http,
-  parseUnits,
-  zeroAddress,
-} from "viem";
-import { base } from "viem/chains";
-import {
-  BASE_ADDRESSES,
+  type BinanceSnapshot,
+  createBaseClient,
   FEE_TIERS,
-  factoryAbi,
-  poolAbi,
-  quoterV2Abi,
+  fetchBinanceDepth,
+  fetchCoinGecko,
+  getPool,
+  quoteUsdcToWeth,
+  readSpot,
   USDC_DECIMALS,
   WETH_DECIMALS,
-} from "./lib/base.js";
+} from "@repo/feeds";
+import { formatUnits, parseUnits } from "viem";
 import { config } from "./lib/config.js";
-import type { Level } from "./lib/orderbook.js";
 import {
-  type BinanceSnapshot,
   binanceRows,
-  type CoinGeckoPrice,
   csvHeader,
   errorMessage,
   errorRow,
-  parseCoinGeckoPrice,
   type RecordRow,
   type RunContext,
   toCsvLine,
   uniswapRow,
 } from "./lib/record-rows.js";
-import { spotUsdcPerEth } from "./lib/uniswap-math.js";
 
-type DepthResponse = {
-  lastUpdateId: number;
-  bids: [string, string][];
-  asks: [string, string][];
-};
-
-const toLevels = (rows: [string, string][]): Level[] =>
-  rows.map(([price, qty]) => [Number(price), Number(qty)] as const);
-
-/**
- * Binance の板を取得する
- * @returns
- */
-async function fetchBinance(): Promise<BinanceSnapshot> {
-  const url = new URL("/api/v3/depth", config.binanceBaseUrl);
-  url.searchParams.set("symbol", config.binanceSymbol);
-  url.searchParams.set("limit", String(config.binanceDepthLimit));
-
-  const measuredAt = new Date().toISOString();
-  const startedAt = performance.now();
-  const res = await fetch(url, { signal: AbortSignal.timeout(15_000) });
-  const body = await res.text();
-  const latencyMs = performance.now() - startedAt;
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status} ${body.slice(0, 200)}`);
-  }
-  const depth = JSON.parse(body) as DepthResponse;
-  return {
-    lastUpdateId: depth.lastUpdateId,
-    measuredAt,
-    latencyMs,
-    asks: toLevels(depth.asks),
-    bids: toLevels(depth.bids),
-  };
-}
-
-/**
- * CoinGecko Pro API の /simple/price で ETH と USDC の USD 価格を取る。
- * キーはヘッダーで送り、ログには出さない
- * @param apiKey
- * @returns
- */
-async function fetchCoinGecko(apiKey: string): Promise<CoinGeckoPrice> {
-  // CoinGecko の API は、無料プランだと1分間に10回までしか呼べないので、失敗したらエラーとして残す
-  const url = new URL(
-    `${config.coingeckoBaseUrl.replace(/\/$/, "")}/simple/price`,
-  );
-  url.searchParams.set("ids", "ethereum,usd-coin");
-  url.searchParams.set("vs_currencies", "usd");
-  url.searchParams.set("include_last_updated_at", "true");
-  url.searchParams.set("precision", "full");
-  const res = await fetch(url, {
-    headers: { accept: "application/json", "x-cg-pro-api-key": apiKey },
-    signal: AbortSignal.timeout(15_000),
-  });
-  const body = await res.text();
-  if (!res.ok) {
-    throw new Error(`HTTP ${res.status} ${body.slice(0, 200)}`);
-  }
-  return parseCoinGeckoPrice(JSON.parse(body));
-}
-
-// Viem の PublicClient を作る。Base RPC は公開 RPC なので、タイムアウトとリトライを設定する
-const client = createPublicClient({
-  chain: base,
-  transport: http(config.baseRpcUrl, { timeout: 20_000, retryCount: 2 }),
+// Base RPC は公開 RPC なので、タイムアウトとリトライを設定する
+const client = createBaseClient(config.baseRpcUrl, {
+  timeout: 20_000,
+  retryCount: 2,
 });
+
+/** Binance の板を取る。定期実行が止まらないようにタイムアウトを付ける */
+function fetchBinance(): Promise<BinanceSnapshot> {
+  return fetchBinanceDepth({
+    baseUrl: config.binanceBaseUrl,
+    symbol: config.binanceSymbol,
+    limit: config.binanceDepthLimit,
+    timeoutMs: 15_000,
+  });
+}
 
 /**
  * Uniswap の板を記録する
@@ -130,59 +69,34 @@ async function recordUniswap(
     const startedAtIso = new Date().toISOString();
     try {
       // プールのアドレスを取得する
-      const pool = await client.readContract({
-        address: BASE_ADDRESSES.uniswapV3Factory,
-        abi: factoryAbi,
-        functionName: "getPool",
-        args: [BASE_ADDRESSES.usdc, BASE_ADDRESSES.weth, fee],
-        blockNumber,
-      });
-      if (pool === zeroAddress) continue;
+      const pool = await getPool(client, fee, blockNumber);
+      if (pool === undefined) continue;
 
       // プールの現在価格を取得する
-      const [sqrtPriceX96] = await client.readContract({
-        address: pool,
-        abi: poolAbi,
-        functionName: "slot0",
-        blockNumber,
-      });
-      const spot = spotUsdcPerEth(sqrtPriceX96);
+      const spot = await readSpot(client, pool, blockNumber);
 
       // サイズごとに QuoterV2 で見積もる
       const results = await Promise.all(
         config.recordSizesUsdc.map(async (sizeUsdc) => {
           const measuredAt = new Date().toISOString();
           try {
-            const startedAt = performance.now();
-            // QuoterV2 は「実行してから revert する」作りなので simulateContract（eth_call）で読む
-            const { result } = await client.simulateContract({
-              address: BASE_ADDRESSES.quoterV2,
-              abi: quoterV2Abi,
-              functionName: "quoteExactInputSingle",
-              args: [
-                {
-                  tokenIn: BASE_ADDRESSES.usdc,
-                  tokenOut: BASE_ADDRESSES.weth,
-                  amountIn: parseUnits(String(sizeUsdc), USDC_DECIMALS),
-                  fee,
-                  sqrtPriceLimitX96: 0n,
-                },
-              ],
+            const quote = await quoteUsdcToWeth(
+              client,
+              fee,
+              parseUnits(String(sizeUsdc), USDC_DECIMALS),
               blockNumber,
-            });
-            const latencyMs = performance.now() - startedAt;
-            const [amountOut, , initializedTicksCrossed, gasEstimate] = result;
+            );
             return uniswapRow(
               ctx,
               {
                 fee,
                 sizeUsdc,
                 measuredAt,
-                latencyMs,
+                latencyMs: quote.latencyMs,
                 spot,
-                ethOut: Number(formatUnits(amountOut, WETH_DECIMALS)),
-                initializedTicksCrossed,
-                gasEstimate,
+                ethOut: Number(formatUnits(quote.amountOut, WETH_DECIMALS)),
+                initializedTicksCrossed: quote.initializedTicksCrossed,
+                gasEstimate: quote.gasEstimate,
               },
               gasPrice,
               binanceMid,
@@ -256,7 +170,7 @@ async function main() {
       fetchBinance(),
       apiKey === undefined
         ? Promise.resolve(undefined)
-        : fetchCoinGecko(apiKey),
+        : fetchCoinGecko({ baseUrl: config.coingeckoBaseUrl, apiKey }),
     ],
   );
 

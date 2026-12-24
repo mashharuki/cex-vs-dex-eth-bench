@@ -1,0 +1,10 @@
+{
+  "name": "@repo/guard",
+  "version": "0.1.0",
+  "private": true,
+  "description": "発注ガードとキルスイッチのインターフェース。実装はまだない",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

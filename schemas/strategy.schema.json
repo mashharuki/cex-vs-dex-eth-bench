@@ -1,0 +1,46 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Strategy",
+  "description": "戦略ファイル。AI か人が書き、プログラムが採点する。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "strategy_id",
+    "created_at",
+    "author",
+    "hypothesis",
+    "venues",
+    "symbol",
+    "parameters"
+  ],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "strategy_id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$" },
+    "created_at": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d+)?Z$"
+    },
+    "author": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "name"],
+      "properties": {
+        "kind": { "enum": ["ai", "human"] },
+        "name": { "type": "string", "minLength": 1 }
+      }
+    },
+    "hypothesis": { "type": "string", "minLength": 1 },
+    "venues": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "enum": ["binance", "uniswap_v3_base"] }
+    },
+    "symbol": { "type": "string", "minLength": 1 },
+    "parameters": {
+      "type": "object",
+      "description": "戦略ごとのパラメータ。中身の形は戦略側で決める。"
+    }
+  }
+}

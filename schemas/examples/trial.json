@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "trial_id": "example-trial",
+  "strategy_id": "example-strategy",
+  "mode": "read_only",
+  "started_at": "2026-01-02T03:04:05Z",
+  "finished_at": "2026-01-02T03:04:06Z",
+  "metrics": {},
+  "score": null,
+  "decision": { "status": "pending" }
+}

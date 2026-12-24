@@ -12,9 +12,16 @@ Qiita「botter/AI投資 Advent Calendar 2026」の記事のために作ってい
 
 pnpm workspace のモノレポです。コマンドはリポジトリのルートで実行します（`.env` と `data/` もルートに置きます）。
 
-| 場所              | 中身               |
-| ----------------- | ------------------ |
-| `packages/bench/` | 計測コードとテスト |
+| 場所              | 中身                                                                   |
+| ----------------- | ---------------------------------------------------------------------- |
+| `packages/bench/` | 計測コードとテスト                                                     |
+| `packages/feeds/` | 価格と板の取得（読み取りだけ）                                         |
+| `packages/guard/` | 発注ガードとキルスイッチのインターフェースと契約テスト。実装はまだない |
+| `packages/types/` | `schemas/` から生成した型。`pnpm types` で作り直す                     |
+| `apps/bot/`       | 読み取り専用の bot。`pnpm bot` で価格を1回表示する                     |
+| `schemas/`        | 戦略ファイルと試行記録の JSON Schema                                   |
+| `config/`         | 目標と上限の雛形。値は人が決める                                       |
+| `research/`       | `schemas/` で記録を検査する Python（uv workspace）                     |
 
 ## 必要なもの
 
@@ -118,11 +125,21 @@ pnpm summarize   # data/SUMMARY.md を作る
 ## 開発用コマンド
 
 ```bash
-pnpm build       # packages/*/src を dist/ に JavaScript として出力（ビルドできるかの確認用）
+pnpm build       # packages/*/src と apps/*/src を dist/ に JavaScript として出力（ビルドできるかの確認用）
 pnpm typecheck   # 型チェック
 pnpm lint        # Biome で lint と format のチェック
 pnpm format      # Biome で自動修正
-pnpm test        # Vitest（板の計算、価格の換算、ABIのセレクタ）
+pnpm test        # Vitest（計算、ABIのセレクタ、スクリプトの出力の固定、ガードの契約）
+pnpm types       # schemas/ から packages/types を生成
+```
+
+### 記録の検査（Python）
+
+[uv](https://docs.astral.sh/uv/) が必要です。
+
+```bash
+uv run --project research python -m validator trial schemas/examples/trial.json
+uv run --project research python -m unittest discover -s research/validator/tests
 ```
 
 ## CI
@@ -135,6 +152,7 @@ pnpm test        # Vitest（板の計算、価格の換算、ABIのセレクタ�
 | ビルド                 | `pnpm build`                                                                          |
 | リンター・構文チェック | `biome ci .` と `pnpm typecheck`                                                      |
 | テスト                 | `pnpm test`                                                                           |
+| 記録の検査（Python）   | `research/` の unittest                                                               |
 | SCA（Trivy）           | `trivy fs`（依存の脆弱性、秘密情報、設定ミス）。修正版がある HIGH / CRITICAL で失敗   |
 | SAST（Semgrep）        | Semgrep Registry の `p/default`、`p/typescript`、`p/github-actions`。検出があれば失敗 |
 

@@ -1,0 +1,12 @@
+# uv workspace のルート。分析用のパッケージはここの下に足す
+[tool.uv.workspace]
+members = ["validator"]
+
+[project]
+name = "research"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["validator"]
+
+[tool.uv.sources]
+validator = { workspace = true }

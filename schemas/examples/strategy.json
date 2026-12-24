@@ -1,0 +1,10 @@
+{
+  "schema_version": 1,
+  "strategy_id": "example-strategy",
+  "created_at": "2026-01-02T03:04:05Z",
+  "author": { "kind": "human", "name": "example" },
+  "hypothesis": "形を示すための例。実際の戦略ではない",
+  "venues": ["uniswap_v3_base"],
+  "symbol": "ETH/USDC",
+  "parameters": {}
+}

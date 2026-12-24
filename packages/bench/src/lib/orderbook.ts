@@ -1,5 +1,4 @@
-/** 板の1段: [価格, 数量]。Binance は文字列で返すので、取得後に数値へ変換して渡す */
-export type Level = readonly [price: number, quantity: number];
+import type { Level } from "@repo/feeds";
 
 export type MarketBuyResult = {
   /** 使った見積もり通貨の量（USDC）。板が足りなければ quoteAmount より小さくなる */

@@ -1,0 +1,10 @@
+{
+  "name": "@repo/bot",
+  "version": "0.1.0",
+  "private": true,
+  "description": "読み取り専用の bot。価格を読んで表示するだけで、発注しない",
+  "type": "module",
+  "dependencies": {
+    "@repo/feeds": "workspace:*"
+  }
+}
